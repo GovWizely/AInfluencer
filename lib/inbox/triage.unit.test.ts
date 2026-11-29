@@ -12,6 +12,16 @@ it.each([
     "follow_up",
   ],
   [["Can I pay for mentoring?", "Hi", "Thanks", "Following up"], "sales_lead"],
+  [
+    ["I'd like to book a coaching session. What's the registration fee?"],
+    "sales_lead",
+  ],
+  [
+    [
+      "You've been selected for our ambassador program! Just pay a small registration fee to join.",
+    ],
+    "spam",
+  ],
   [["Can I pay for mentoring?", "Buy followers now!", "Hi", "Thanks"], "spam"],
 ])(
   "classifies %j as %s without sending messages to a provider",
