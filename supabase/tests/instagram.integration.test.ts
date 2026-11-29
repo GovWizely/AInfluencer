@@ -6,6 +6,7 @@ import {
   importInstagramComments,
   importMessages,
   storeIncomingComment,
+  storeIncomingMessage,
 } from "@/lib/instagram/inbox";
 import { instagram } from "@/lib/instagram/meta";
 import { handleSchema } from "@/lib/instagram/onboarding";
@@ -510,6 +511,12 @@ it("imports Instagram post comments and stores incoming comment webhooks", async
           ],
         });
       }
+      if (href.includes("/me/conversations")) {
+        return Response.json({ data: [{ id: "dm-thread-9" }] });
+      }
+      if (href.includes("/fan-9")) {
+        return Response.json({ id: "fan-9", username: "coffee_fan" });
+      }
       return Response.json({ data: [] });
     }),
   );
@@ -594,4 +601,26 @@ it("imports Instagram post comments and stores incoming comment webhooks", async
       body: "Awesome, thanks!",
     },
   ]);
+
+  // A private DM from the same commenter must not route into the public comment thread
+  await storeIncomingMessage(
+    { id: accountId, external_id: externalId, handle: "creator_ig" },
+    api,
+    "fan-9",
+    {
+      external_id: "dm-msg-1",
+      direction: "inbound",
+      sent_by: "participant",
+      body: "Private question via DM",
+      sent_at: "2026-02-01T09:25:00.000Z",
+    },
+  );
+  const dmThread = await client
+    .from("conversations")
+    .select("id, external_id, last_message_preview")
+    .eq("account_id", accountId)
+    .eq("external_id", "dm-thread-9")
+    .single();
+  expect(dmThread.error).toBeNull();
+  expect(dmThread.data?.last_message_preview).toBe("Private question via DM");
 });

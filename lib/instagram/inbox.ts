@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { TablesInsert } from "@/lib/supabase/database.types";
 
 import type { Instagram, InstagramComment } from "./meta";
-import { instagramCommentExternalId } from "./replies";
+import { instagramCommentExternalId, instagramCommentPrefix } from "./replies";
 
 type Account = { id: string; external_id: string; handle?: string };
 type Participant = { id?: string; username?: string };
@@ -140,6 +140,7 @@ export async function storeIncomingMessage(
     .select("id")
     .eq("account_id", account.id)
     .eq("participant_external_id", sender)
+    .not("external_id", "like", `${instagramCommentPrefix}%`)
     .limit(1)
     .maybeSingle();
   if (error) throw error;
@@ -168,7 +169,8 @@ export async function redactUnsentMessage(
     .from("conversations")
     .select("id")
     .eq("account_id", accountId)
-    .eq("participant_external_id", participantId);
+    .eq("participant_external_id", participantId)
+    .not("external_id", "like", `${instagramCommentPrefix}%`);
   if (threads.error) throw threads.error;
   if (!threads.data.length) return;
   const { error } = await admin
