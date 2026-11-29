@@ -296,6 +296,12 @@ it("imports later Instagram threads when an earlier thread is unavailable", asyn
   vi.spyOn(api, "conversations").mockImplementation(async function* () {
     yield { id: "unavailable" };
     yield { id: "available" };
+    const { data, error } = await client
+      .from("conversations")
+      .select("category, last_message_preview")
+      .single();
+    expect(error).toBeNull();
+    expect(data).toEqual({ category: null, last_message_preview: "Hi!" });
   });
   vi.spyOn(api, "messages")
     .mockRejectedValueOnce(new Error("unavailable"))
