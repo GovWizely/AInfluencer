@@ -63,7 +63,7 @@ describe("Facebook onboarding", () => {
     const url = new URL(authorizationUrl(config, "state-1", true));
     expect(url.origin).toBe("https://www.facebook.com");
     expect(url.searchParams.get("scope")).toBe(
-      "pages_show_list,pages_read_engagement,pages_manage_engagement",
+      "pages_show_list,pages_read_engagement,pages_read_user_content,pages_manage_engagement",
     );
     expect(url.searchParams.get("auth_type")).toBe("rerequest");
   });

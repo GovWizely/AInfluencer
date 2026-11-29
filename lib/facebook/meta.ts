@@ -69,7 +69,8 @@ export function authorizationUrl(
     client_id: config.appId,
     redirect_uri: config.redirectUri,
     response_type: "code",
-    scope: "pages_show_list,pages_read_engagement,pages_manage_engagement",
+    scope:
+      "pages_show_list,pages_read_engagement,pages_read_user_content,pages_manage_engagement",
     ...(rerequest ? { auth_type: "rerequest" } : {}),
     state,
   }).toString();
