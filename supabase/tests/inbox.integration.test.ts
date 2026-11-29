@@ -184,6 +184,60 @@ it("reclassifies new inbound messages but preserves a creator's move", async () 
   });
 });
 
+it("keeps outbound-only threads visible alongside a full page of sorted threads", async () => {
+  const { user, client } = await setupUser("inbox-unsorted");
+  const { data: account, error: accountError } = await admin
+    .from("social_accounts")
+    .insert({
+      owner_id: user.id,
+      platform: "instagram",
+      external_id: user.id,
+      handle: "creator",
+    })
+    .select("id")
+    .single();
+  expect(accountError).toBeNull();
+
+  const { data: threads, error: threadError } = await admin
+    .from("conversations")
+    .insert(
+      Array.from({ length: 201 }, (_, index) => ({
+        account_id: account!.id,
+        external_id: `thread-${index}`,
+        participant_handle: "reader",
+        category: index === 200 ? null : "low_priority",
+      })),
+    )
+    .select("id, category");
+  expect(threadError).toBeNull();
+  const unsorted = threads!.find(({ category }) => category === null);
+  expect(
+    (
+      await admin.from("messages").insert({
+        conversation_id: unsorted!.id,
+        direction: "outbound",
+        sent_by: "creator",
+        body: "Hello!",
+      })
+    ).error,
+  ).toBeNull();
+
+  createClient.mockResolvedValueOnce(client);
+  const all = await listConversations();
+  expect(all).toHaveLength(201);
+  expect(all).toContainEqual(
+    expect.objectContaining({ id: unsorted!.id, category: null }),
+  );
+
+  createClient.mockResolvedValueOnce(client);
+  const filtered = await listConversations({
+    accountId: account!.id,
+    platform: "instagram",
+    category: "unsorted",
+  });
+  expect(filtered.map(({ id }) => id)).toEqual([unsorted!.id]);
+});
+
 describe("inbox RLS", () => {
   let alice: Awaited<ReturnType<typeof setupUser>>;
   let bob: Awaited<ReturnType<typeof setupUser>>;

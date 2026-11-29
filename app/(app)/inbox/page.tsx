@@ -39,7 +39,10 @@ async function Inbox({
   await requireUser();
   const { account, category, platform, instagram, handle } = await searchParams;
   const platformFilter = platform === "instagram" ? platform : undefined;
-  const categoryFilter = categorySchema.safeParse(category).data;
+  const categoryFilter =
+    category === "unsorted"
+      ? category
+      : categorySchema.safeParse(category).data;
   const accountId = accountFilterSchema.parse(
     typeof account === "string" ? account : undefined,
   );
@@ -131,12 +134,19 @@ async function Inbox({
             label={categoryLabels[category]}
           />
         ))}
+        <FilterChip
+          href={filterHref({ category: "unsorted" })}
+          active={categoryFilter === "unsorted"}
+          label="Unsorted"
+        />
       </nav>
 
       {!conversations.length ? (
         <p className="rounded-md border border-dashed border-neutral-300 p-6 text-center text-neutral-500 dark:border-neutral-700">
           {categoryFilter
-            ? "No conversations in this category."
+            ? categoryFilter === "unsorted"
+              ? "No unsorted conversations."
+              : "No conversations in this category."
             : `No conversations${selected ? ` for @${selected.handle}` : ""} yet.`}
         </p>
       ) : null}
@@ -219,11 +229,9 @@ function ConversationList({
                   ) : null}
                 </span>
                 <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
-                  {c.category ? (
-                    <span className="rounded-full bg-neutral-100 px-2 py-0.5 dark:bg-neutral-800">
-                      {categoryLabels[c.category]}
-                    </span>
-                  ) : null}
+                  <span className="rounded-full bg-neutral-100 px-2 py-0.5 dark:bg-neutral-800">
+                    {c.category ? categoryLabels[c.category] : "Unsorted"}
+                  </span>
                   {showAccount ? <span>to @{c.account.handle}</span> : null}
                 </span>
               </span>
