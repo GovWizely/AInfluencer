@@ -610,7 +610,7 @@ it("imports Instagram post comments and stores incoming comment webhooks", async
     {
       external_id: "dm-msg-1",
       direction: "inbound",
-      sent_by: "participant",
+      sent_by: "fan",
       body: "Private question via DM",
       sent_at: "2026-02-01T09:25:00.000Z",
     },
