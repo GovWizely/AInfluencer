@@ -357,6 +357,19 @@ export type Database = {
         };
         Returns: string;
       };
+      connect_youtube: {
+        Args: {
+          channel_handle: string;
+          channel_id: string;
+          channel_name: string;
+          creator_id: string;
+          credential: string;
+          expiration: string;
+          refresh_credential: string;
+          subscriber_count: number;
+        };
+        Returns: string;
+      };
       move_inbox_conversation: {
         Args: {
           target_category: Database["public"]["Enums"]["inbox_category"];

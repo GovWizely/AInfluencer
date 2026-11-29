@@ -72,8 +72,7 @@ export function InstagramOnboarding({
         <div className="flex flex-col gap-4 rounded-md border border-neutral-300 p-6 dark:border-neutral-700">
           <h2 className="text-xl font-semibold">Set up your inbox</h2>
           <p className="text-sm text-neutral-500">
-            Add your Instagram handle to get started. More platforms are coming
-            soon.
+            Add your Instagram handle to get started.
           </p>
           {guided ? <CreatorGuide open /> : null}
           {form}
