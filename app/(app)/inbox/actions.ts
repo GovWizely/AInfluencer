@@ -6,12 +6,16 @@ import { z } from "zod";
 
 import { LOGIN_PATH } from "@/lib/auth/routes";
 import { getCurrentUser } from "@/lib/auth/session";
+import { facebookConfig } from "@/lib/facebook/config";
+import { storeFacebookComments } from "@/lib/facebook/inbox";
+import { facebook } from "@/lib/facebook/meta";
 import { replySchema } from "@/lib/inbox/schemas";
 import { instagramConfig } from "@/lib/instagram/config";
 import { storeMessages } from "@/lib/instagram/inbox";
 import { instagram } from "@/lib/instagram/meta";
 import {
   closedWindowMessage,
+  instagramCommentId,
   isDemoAccount,
   replyWindowOpen,
 } from "@/lib/instagram/replies";
@@ -41,14 +45,17 @@ export async function sendReply(
   const { data: conversation } = await supabase
     .from("conversations")
     .select(
-      "id, participant_external_id, last_inbound_at, account:social_accounts!inner(id, external_id, platform)",
+      "id, external_id, participant_external_id, last_inbound_at, account:social_accounts!inner(id, external_id, platform)",
     )
     .eq("id", parsed.data.conversationId)
     .maybeSingle();
   if (!conversation)
     return { error: "We couldn't find this conversation.", body };
 
-  if (conversation.account.platform !== "instagram") {
+  if (
+    conversation.account.platform !== "instagram" &&
+    conversation.account.platform !== "facebook"
+  ) {
     return {
       error: "Replies aren't available here for this account yet.",
       body,
@@ -56,6 +63,114 @@ export async function sendReply(
   }
 
   if (!isDemoAccount(conversation.account.external_id)) {
+    if (conversation.account.platform === "facebook") {
+      const config = facebookConfig();
+      if (!config) {
+        return {
+          error:
+            "Replies aren't available here right now. Try replying on Facebook.",
+          body,
+        };
+      }
+      let sent;
+      try {
+        const credential = await readAccountCredentials(
+          conversation.account.id,
+        );
+        if (!credential) {
+          return {
+            error:
+              "Connect your Facebook Page again from the inbox to send a reply.",
+            body,
+          };
+        }
+        sent = await facebook(config, credential.accessToken).replyToComment(
+          conversation.external_id,
+          parsed.data.body,
+        );
+      } catch {
+        return {
+          error:
+            "We couldn't send your reply. Check the comment on Facebook before trying again.",
+          body,
+        };
+      }
+      try {
+        await storeFacebookComments(conversation.id, [
+          {
+            external_id: sent.id,
+            direction: "outbound",
+            sent_by: "creator",
+            body: parsed.data.body,
+            sent_at: new Date().toISOString(),
+          },
+        ]);
+      } catch {
+        return {
+          error:
+            "Your reply was posted on Facebook but isn't visible here yet.",
+        };
+      }
+      refresh();
+      return { error: null, sentAt: Date.now() };
+    }
+
+    const commentId = instagramCommentId(conversation.external_id);
+    if (commentId) {
+      const config = instagramConfig();
+      if (!config) {
+        return {
+          error:
+            "Replies aren't available here right now. Try replying on Instagram.",
+          body,
+        };
+      }
+      let sent;
+      try {
+        const credential = await readAccountCredentials(
+          conversation.account.id,
+        );
+        if (
+          !credential?.expiresAt ||
+          Date.parse(credential.expiresAt) <= Date.now()
+        ) {
+          return {
+            error:
+              "Connect your Instagram again from the inbox to send a reply.",
+            body,
+          };
+        }
+        sent = await instagram(config, credential.accessToken).replyToComment(
+          commentId,
+          parsed.data.body,
+        );
+      } catch {
+        return {
+          error:
+            "We couldn't send your reply. Check the comment on Instagram before trying again.",
+          body,
+        };
+      }
+      try {
+        await storeMessages(conversation.id, [
+          {
+            external_id: sent.id,
+            direction: "outbound",
+            sent_by: "creator",
+            body: parsed.data.body,
+            sent_at: new Date().toISOString(),
+          },
+        ]);
+      } catch {
+        return {
+          error:
+            "Your reply was posted on Instagram but isn't visible here yet.",
+        };
+      }
+      refresh();
+      return { error: null, sentAt: Date.now() };
+    }
+
     if (!replyWindowOpen(conversation.last_inbound_at))
       return { error: closedWindowMessage, body };
     const config = instagramConfig();

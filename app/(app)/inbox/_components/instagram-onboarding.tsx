@@ -15,7 +15,11 @@ const messages = {
   invalid: "Enter a valid Instagram handle, such as @yourhandle.",
   taken: "This Instagram account is already connected to another inbox.",
   importing:
-    "Instagram is connected. It may take a few minutes for your messages to appear. Refresh your inbox to see what's new.",
+    "Instagram is connected. It may take a few minutes for your messages and comments to appear. Refresh your inbox to see what's new.",
+  refreshed: "Your Instagram comments are up to date.",
+  commentsFailed:
+    "We couldn't load your Instagram comments right now. Try checking for new comments again.",
+  reconnect: "Connect your Instagram again to see new comments.",
   demo: "This is a sample inbox. Your Instagram account isn't connected, and no messages will be sent.",
   unavailable: "Connecting Instagram is coming soon.",
 };

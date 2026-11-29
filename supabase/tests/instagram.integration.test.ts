@@ -2,9 +2,14 @@ import { createHmac } from "node:crypto";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 
 import { GET, POST } from "@/app/api/instagram/webhook/route";
-import { importMessages } from "@/lib/instagram/inbox";
+import {
+  importInstagramComments,
+  importMessages,
+  storeIncomingComment,
+} from "@/lib/instagram/inbox";
 import { instagram } from "@/lib/instagram/meta";
 import { handleSchema } from "@/lib/instagram/onboarding";
+import { instagramCommentExternalId } from "@/lib/instagram/replies";
 import { sampleInbox } from "@/lib/instagram/sample-inbox";
 
 import { admin, createUser, deleteUser, uniqueEmail } from "./helpers";
@@ -442,4 +447,151 @@ it("verifies webhook challenges and stores a signed delivery once", async () => 
     .eq("id", thread.data?.id)
     .single();
   expect(preview.data?.last_message_preview).toBe(redacted.data?.body);
+});
+
+it("imports Instagram post comments and stores incoming comment webhooks", async () => {
+  const { user, client } = await createUser(uniqueEmail("instagram-comments"));
+  users.push(user.id);
+  const externalId = uniqueEmail("instagram-comment-account");
+  const account = await admin.rpc("connect_instagram", {
+    creator_id: user.id,
+    instagram_id: externalId,
+    instagram_handle: "creator_ig",
+    instagram_name: "Creator IG",
+    follower_count: 500,
+    credential: "test-credential",
+    expiration: "2030-01-01T00:00:00Z",
+  });
+  expect(account.error).toBeNull();
+  const accountId = account.data as string;
+
+  const realFetch = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const href = String(input);
+      if (!href.startsWith("https://graph.instagram.com/")) {
+        return realFetch(input, init);
+      }
+      if (href.includes("/me/media")) {
+        return Response.json({
+          data: [
+            {
+              id: "ig-media-1",
+              caption: "Morning routine",
+              timestamp: "2026-02-01T09:00:00+0000",
+              like_count: 100,
+              comments_count: 2,
+            },
+          ],
+        });
+      }
+      if (href.includes("/ig-media-1/comments")) {
+        return Response.json({
+          data: [
+            {
+              id: "ig-comment-1",
+              text: "What coffee grinder is that?",
+              timestamp: "2026-02-01T09:10:00+0000",
+              username: "coffee_fan",
+              from: { id: "fan-9", username: "coffee_fan" },
+              replies: {
+                data: [
+                  {
+                    id: "ig-comment-2",
+                    text: "It's the Fellow Ode!",
+                    timestamp: "2026-02-01T09:15:00+0000",
+                    username: "creator_ig",
+                    from: { id: externalId, username: "creator_ig" },
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      }
+      return Response.json({ data: [] });
+    }),
+  );
+
+  const api = instagram(
+    {
+      appId: "",
+      appSecret: "",
+      redirectUri: "",
+      verifyToken: "",
+      webhookSecret: "",
+      version: "v27.0",
+    },
+    "test-credential",
+  );
+  await importInstagramComments(
+    { id: accountId, external_id: externalId, handle: "creator_ig" },
+    api,
+  );
+  // Idempotent on repeat sync
+  await importInstagramComments(
+    { id: accountId, external_id: externalId, handle: "creator_ig" },
+    api,
+  );
+
+  const posts = await client
+    .from("posts")
+    .select("external_id, caption, like_count, comment_count")
+    .eq("account_id", accountId);
+  expect(posts.error).toBeNull();
+  expect(posts.data).toEqual([
+    {
+      external_id: "ig-media-1",
+      caption: "Morning routine",
+      like_count: 100,
+      comment_count: 2,
+    },
+  ]);
+
+  const thread = await client
+    .from("conversations")
+    .select("id, external_id, participant_handle, last_message_preview")
+    .eq("account_id", accountId)
+    .eq("external_id", instagramCommentExternalId("ig-comment-1"))
+    .single();
+  expect(thread.error).toBeNull();
+  expect(thread.data?.participant_handle).toBe("coffee_fan");
+  expect(thread.data?.last_message_preview).toBe("It's the Fellow Ode!");
+
+  await storeIncomingComment(
+    { id: accountId, external_id: externalId, handle: "creator_ig" },
+    {
+      id: "ig-comment-3",
+      parentId: "ig-comment-1",
+      authorId: "fan-9",
+      authorUsername: "coffee_fan",
+      text: "Awesome, thanks!",
+      sentAt: "2026-02-01T09:20:00.000Z",
+    },
+  );
+
+  const messages = await client
+    .from("messages")
+    .select("external_id, direction, body")
+    .eq("conversation_id", thread.data!.id)
+    .order("sent_at", { ascending: true });
+  expect(messages.error).toBeNull();
+  expect(messages.data).toEqual([
+    {
+      external_id: "ig-comment-1",
+      direction: "inbound",
+      body: "What coffee grinder is that?",
+    },
+    {
+      external_id: "ig-comment-2",
+      direction: "outbound",
+      body: "It's the Fellow Ode!",
+    },
+    {
+      external_id: "ig-comment-3",
+      direction: "inbound",
+      body: "Awesome, thanks!",
+    },
+  ]);
 });

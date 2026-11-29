@@ -4,14 +4,19 @@ import { GET } from "./route";
 
 const ownerId = "332c3203-3aef-42df-8a83-dbc2e0399775";
 const state = "6f1c7f0e-2f4b-4c9b-9a52-6a1d9f0b7e11";
-const { after, importFirstMessages, importMessages, subscribe } = vi.hoisted(
-  () => ({
-    after: vi.fn(),
-    importFirstMessages: vi.fn(),
-    importMessages: vi.fn(),
-    subscribe: vi.fn(),
-  }),
-);
+const {
+  after,
+  importFirstMessages,
+  importInstagramComments,
+  importMessages,
+  subscribe,
+} = vi.hoisted(() => ({
+  after: vi.fn(),
+  importFirstMessages: vi.fn(),
+  importInstagramComments: vi.fn(),
+  importMessages: vi.fn(),
+  subscribe: vi.fn(),
+}));
 
 vi.mock("next/server", () => ({ after }));
 vi.mock("server-only", () => ({}));
@@ -34,6 +39,7 @@ vi.mock("@/lib/auth/session", () => ({
 vi.mock("@/lib/instagram/config", () => ({ instagramConfig: () => ({}) }));
 vi.mock("@/lib/instagram/inbox", () => ({
   importFirstMessages,
+  importInstagramComments,
   importMessages,
 }));
 vi.mock("@/lib/instagram/meta", () => ({
@@ -92,7 +98,11 @@ it.each([true, false])(
     else subscription.reject(new Error("Subscription failed"));
     await background;
     expect(importMessages).toHaveBeenCalledWith(
-      { id: "account-id", external_id: "instagram-id" },
+      { id: "account-id", external_id: "instagram-id", handle: "creator" },
+      expect.anything(),
+    );
+    expect(importInstagramComments).toHaveBeenCalledWith(
+      { id: "account-id", external_id: "instagram-id", handle: "creator" },
       expect.anything(),
     );
     if (subscribed) expect(log).not.toHaveBeenCalled();

@@ -3,14 +3,21 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TablesInsert } from "@/lib/supabase/database.types";
 
-import type { Instagram } from "./meta";
+import type { Instagram, InstagramComment } from "./meta";
+import { instagramCommentExternalId } from "./replies";
 
-type Account = { id: string; external_id: string };
-type Participant = { id: string; username?: string };
+type Account = { id: string; external_id: string; handle?: string };
+type Participant = { id?: string; username?: string };
 type Message = Omit<TablesInsert<"messages">, "conversation_id">;
 
 export function messageBody(text: string | null | undefined) {
   return Array.from(text?.trim() || "View this message on Instagram.")
+    .slice(0, 2000)
+    .join("");
+}
+
+export function commentBody(text: string | null | undefined) {
+  return Array.from(text?.trim() || "View this comment on Instagram.")
     .slice(0, 2000)
     .join("");
 }
@@ -27,7 +34,7 @@ async function threadId(
       {
         account_id: accountId,
         external_id: externalId,
-        participant_external_id: participant.id,
+        participant_external_id: participant.id ?? null,
         participant_handle: participant.username || "Instagram user",
       },
       { onConflict: "account_id,external_id", ignoreDuplicates: true },
@@ -173,4 +180,118 @@ export async function redactUnsentMessage(
     )
     .eq("external_id", messageId);
   if (error) throw error;
+}
+
+function isCreatorComment(
+  account: Account,
+  authorId?: string,
+  authorUsername?: string,
+) {
+  if (authorId && authorId === account.external_id) return true;
+  if (
+    account.handle &&
+    authorUsername &&
+    authorUsername.toLowerCase() === account.handle.toLowerCase()
+  )
+    return true;
+  return false;
+}
+
+async function storeCommentThread(account: Account, comment: InstagramComment) {
+  const authorHandle =
+    comment.username?.trim() ||
+    comment.from?.username?.trim() ||
+    "Instagram user";
+  const conversationId = await threadId(
+    account.id,
+    instagramCommentExternalId(comment.id),
+    { id: comment.from?.id, username: authorHandle },
+  );
+  const items = [comment, ...(comment.replies?.data ?? [])];
+  await storeMessages(
+    conversationId,
+    items.map((item) => {
+      const itemAuthor = item.username?.trim() || item.from?.username?.trim();
+      const outbound = isCreatorComment(account, item.from?.id, itemAuthor);
+      return {
+        external_id: item.id,
+        direction: outbound ? "outbound" : "inbound",
+        sent_by: outbound ? "creator" : "fan",
+        body: commentBody(item.text),
+        sent_at: new Date(item.timestamp).toISOString(),
+      };
+    }),
+  );
+}
+
+export async function importInstagramComments(
+  account: Account,
+  api: Instagram,
+) {
+  const admin = createAdminClient();
+  let partial = false;
+  for await (const post of api.media()) {
+    const { error } = await admin.from("posts").upsert(
+      {
+        account_id: account.id,
+        external_id: post.id,
+        caption: post.caption ?? "",
+        posted_at: new Date(post.timestamp).toISOString(),
+        like_count: post.like_count ?? 0,
+        comment_count: post.comments_count ?? 0,
+      },
+      { onConflict: "account_id,external_id" },
+    );
+    if (error) throw error;
+    const comments = await api.comments(post.id).catch(() => {
+      partial = true;
+      return [];
+    });
+    for (const comment of comments) {
+      await storeCommentThread(account, comment);
+    }
+  }
+  if (partial) throw new Error("Some Instagram comments could not be loaded");
+}
+
+export async function storeIncomingComment(
+  account: Account,
+  comment: {
+    id: string;
+    parentId?: string;
+    text?: string;
+    authorId?: string;
+    authorUsername?: string;
+    sentAt: string;
+  },
+) {
+  const externalId = instagramCommentExternalId(comment.parentId || comment.id);
+  const admin = createAdminClient();
+  const existing = await admin
+    .from("conversations")
+    .select("id")
+    .eq("account_id", account.id)
+    .eq("external_id", externalId)
+    .maybeSingle();
+  if (existing.error) throw existing.error;
+  const conversationId =
+    existing.data?.id ??
+    (await threadId(account.id, externalId, {
+      id: comment.authorId,
+      username: comment.authorUsername?.trim() || "Instagram user",
+    }));
+  const outbound = isCreatorComment(
+    account,
+    comment.authorId,
+    comment.authorUsername?.trim(),
+  );
+  await storeMessages(conversationId, [
+    {
+      external_id: comment.id,
+      direction: outbound ? "outbound" : "inbound",
+      sent_by: outbound ? "creator" : "fan",
+      body: commentBody(comment.text),
+      sent_at: comment.sentAt,
+    },
+  ]);
 }

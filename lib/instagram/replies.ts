@@ -11,3 +11,19 @@ export function replyWindowOpen(lastInbound: string | null, now = Date.now()) {
 export function isDemoAccount(externalId: string) {
   return externalId.startsWith("demo:");
 }
+
+export const instagramCommentPrefix = "comment:";
+
+export function isInstagramComment(externalId: string) {
+  return externalId.startsWith(instagramCommentPrefix);
+}
+
+export function instagramCommentId(externalId: string) {
+  return isInstagramComment(externalId)
+    ? externalId.slice(instagramCommentPrefix.length)
+    : null;
+}
+
+export function instagramCommentExternalId(commentId: string) {
+  return `${instagramCommentPrefix}${commentId}`;
+}

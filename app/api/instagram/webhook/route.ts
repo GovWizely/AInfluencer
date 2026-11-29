@@ -2,10 +2,15 @@ import { instagramConfig } from "@/lib/instagram/config";
 import {
   messageBody,
   redactUnsentMessage,
+  storeIncomingComment,
   storeIncomingMessage,
 } from "@/lib/instagram/inbox";
 import { instagram } from "@/lib/instagram/meta";
-import { parseEvents, validSignature } from "@/lib/instagram/webhook";
+import {
+  parseCommentEvents,
+  parseEvents,
+  validSignature,
+} from "@/lib/instagram/webhook";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const maxBodyBytes = 1024 * 1024;
@@ -101,6 +106,24 @@ export async function POST(request: Request) {
           sent_at: event.sentAt,
         },
       );
+    }
+    for (const comment of parseCommentEvents(payload)) {
+      const result = await admin
+        .from("social_accounts")
+        .select("id, external_id, handle")
+        .eq("platform", "instagram")
+        .eq("external_id", comment.accountId)
+        .maybeSingle();
+      if (result.error) throw result.error;
+      if (!result.data) continue;
+      await storeIncomingComment(result.data, {
+        id: comment.commentId,
+        parentId: comment.parentId,
+        text: comment.text,
+        authorId: comment.authorId,
+        authorUsername: comment.authorUsername,
+        sentAt: comment.sentAt,
+      });
     }
   } catch {
     console.error("Instagram message could not be stored");

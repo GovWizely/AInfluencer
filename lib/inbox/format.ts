@@ -33,3 +33,8 @@ export function formatFollowers(count: number) {
     maximumFractionDigits: 1,
   }).format(count);
 }
+
+export function avatarInitial(name: string) {
+  const trimmed = name.trim().replace(/^@+/, "");
+  return Array.from(trimmed)[0]?.toUpperCase() || "?";
+}

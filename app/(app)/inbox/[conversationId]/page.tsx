@@ -9,6 +9,7 @@ import { getConversation } from "@/lib/inbox/queries";
 import {
   closedWindowMessage,
   isDemoAccount,
+  isInstagramComment,
   replyWindowMs,
   replyWindowOpen,
 } from "@/lib/instagram/replies";
@@ -49,9 +50,19 @@ async function Conversation({
   const name =
     conversation.participant_name || `@${conversation.participant_handle}`;
   const demo = isDemoAccount(conversation.account.external_id);
+  const facebook = conversation.account.platform === "facebook";
+  const instagramComment =
+    conversation.account.platform === "instagram" &&
+    isInstagramComment(conversation.external_id);
+  const comment = facebook || instagramComment;
   const replyUntil =
-    !demo && conversation.last_inbound_at
+    !demo && !comment && conversation.last_inbound_at
       ? Date.parse(conversation.last_inbound_at) + replyWindowMs
+      : undefined;
+  const deliveryNote = facebook
+    ? "Your reply will be posted publicly on Facebook."
+    : instagramComment
+      ? "Your reply will be posted publicly on Instagram."
       : undefined;
 
   return (
@@ -62,11 +73,19 @@ async function Conversation({
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold">{name}</h1>
         <p className="text-sm text-neutral-500">
-          @{conversation.participant_handle} · to @{conversation.account.handle}
+          {facebook
+            ? "Facebook comment"
+            : instagramComment
+              ? `Instagram comment · @${conversation.participant_handle}`
+              : `@${conversation.participant_handle}`}{" "}
+          · to @{conversation.account.handle}
         </p>
       </header>
 
-      <ol className="flex flex-col gap-3" aria-label="Messages">
+      <ol
+        className="flex flex-col gap-3"
+        aria-label={comment ? "Comments" : "Messages"}
+      >
         {conversation.messages.map((m) => {
           const outbound = m.direction === "outbound";
           return (
@@ -94,12 +113,13 @@ async function Conversation({
         })}
       </ol>
 
-      {demo || replyWindowOpen(conversation.last_inbound_at) ? (
+      {demo || comment || replyWindowOpen(conversation.last_inbound_at) ? (
         <ReplyForm
           key={replyUntil}
           action={sendReply.bind(null, conversation.id)}
           participant={name}
           demo={demo}
+          deliveryNote={deliveryNote}
           replyUntil={replyUntil}
         />
       ) : (
