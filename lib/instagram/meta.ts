@@ -35,6 +35,7 @@ const idOnly = z.object({ id: instagramId });
 const conversationPage = pageSchema(idOnly);
 const person = idOnly.extend({ username: z.string().optional() });
 const shortToken = z.object({ access_token: z.string().min(1) });
+const subscriptionResult = z.object({ success: z.literal(true) });
 const longToken = shortToken.extend({ expires_in: z.number().positive() });
 const profileSchema = z.object({
   user_id: instagramId,
@@ -126,18 +127,26 @@ export function instagram(
   function call<T>(
     url: URL,
     schema: z.ZodType<T>,
-    body?: unknown,
-    signal?: AbortSignal,
+    {
+      method,
+      body,
+      signal,
+    }: {
+      method?: "POST" | "DELETE";
+      body?: unknown;
+      signal?: AbortSignal;
+    } = {},
   ) {
     if (url.origin !== graph) throw new Error("Unexpected Instagram URL");
     url.searchParams.delete("access_token");
     return request(url, schema, {
+      method,
       signal,
       headers: {
         Authorization: `Bearer ${token}`,
         ...(body ? { "Content-Type": "application/json" } : {}),
       },
-      ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+      ...(body ? { body: JSON.stringify(body) } : {}),
     });
   }
 
@@ -148,7 +157,7 @@ export function instagram(
   ) {
     signal?.throwIfAborted();
     await waitForConversationSlot(conversationKey);
-    return call(url, schema, undefined, signal);
+    return call(url, schema, { signal });
   }
 
   async function* conversations(participant?: string, signal?: AbortSignal) {
@@ -205,14 +214,25 @@ export function instagram(
         url(`${encodeURIComponent(id)}/subscribed_apps`, {
           subscribed_fields: "messages",
         }),
-        z.object({ success: z.literal(true) }),
-        {},
+        subscriptionResult,
+        { method: "POST", body: {} },
+      ),
+    unsubscribe: (id: string) =>
+      call(
+        url(`${encodeURIComponent(id)}/subscribed_apps`),
+        subscriptionResult,
+        {
+          method: "DELETE",
+        },
       ),
     send: (id: string, recipient: string, text: string) =>
       call(
         url(`${encodeURIComponent(id)}/messages`),
         z.object({ message_id: instagramId }),
-        { recipient: { id: recipient }, message: { text } },
+        {
+          method: "POST",
+          body: { recipient: { id: recipient }, message: { text } },
+        },
       ),
   };
 }
