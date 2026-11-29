@@ -3,7 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type FacebookConfig, facebookConfig } from "./config";
 import { commentBody } from "./inbox";
 import { authorizationUrl, exchangeCode, facebook } from "./meta";
-import { handleSchema, matchesPageHandle } from "./onboarding";
+import {
+  findMatchingPage,
+  handleSchema,
+  matchesPageHandle,
+} from "./onboarding";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/admin", () => ({
@@ -57,6 +61,16 @@ describe("Facebook onboarding", () => {
         "studiocoffee",
       ),
     ).toBe(false);
+
+    expect(
+      findMatchingPage(
+        [
+          { id: "name-only", name: "Studio Coffee" },
+          { id: "exact-username", name: "Coffee Co", username: "StudioCoffee" },
+        ],
+        "studiocoffee",
+      )?.id,
+    ).toBe("exact-username");
   });
 
   it("requests the Facebook Page scopes in authorizationUrl", () => {

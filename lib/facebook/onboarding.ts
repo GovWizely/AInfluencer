@@ -39,3 +39,15 @@ export function matchesPageHandle(
   const normalized = slug(handle);
   return normalized.length > 0 && slug(page.name) === normalized;
 }
+
+export function findMatchingPage<
+  T extends { username?: string | null; name: string },
+>(pages: readonly T[], handle: string): T | undefined {
+  const byUsername = pages.find(
+    (page) => page.username && page.username.toLowerCase() === handle,
+  );
+  if (byUsername) return byUsername;
+  const normalized = slug(handle);
+  if (!normalized) return undefined;
+  return pages.find((page) => !page.username && slug(page.name) === normalized);
+}

@@ -8,8 +8,8 @@ import { exchangeCode, facebook } from "@/lib/facebook/meta";
 import {
   connectCookie,
   connectCookieSchema,
+  findMatchingPage,
   inboxUrl,
-  matchesPageHandle,
 } from "@/lib/facebook/onboarding";
 import { connectFacebookAccount } from "@/lib/social/credentials";
 
@@ -49,9 +49,7 @@ export async function GET(request: Request) {
     if (!pages.length) {
       status = "noPage";
     } else {
-      const page = pages.find((candidate) =>
-        matchesPageHandle(candidate, handle),
-      );
+      const page = findMatchingPage(pages, handle);
       if (!page) {
         status = "different";
       } else {
