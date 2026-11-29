@@ -10,3 +10,5 @@ export const publicEnv = publicEnvSchema.parse({
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
 });
+
+export { triageConfig } from "./inbox/triage-config.mjs";

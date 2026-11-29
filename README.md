@@ -43,6 +43,14 @@ The fixture was generated once with `node scripts/build-demo-fixture.mjs <datase
 
 The app fetches the profile only after consent. It imports up to the 20 latest messages per conversation (Meta's message-detail limit); old requests or some message types may be unavailable. The inbox opens before the full history finishes importing. The host must support Next.js `after()`; background work is subject to the host's maximum execution time. If history is incomplete, reconnect from the inbox to retry. New DMs and replies go into the same inbox. Replies must be within 24 hours of the last incoming DM. Comments and public posts are not imported. The long-lived credentials are only accessible to the server. If access is revoked or expires, reconnect the account from the inbox.
 
+### Inbox triage
+
+Demo seeding, Instagram imports, and incoming messages classify threads as spam, sales leads (buying, booking or paid partnerships), follow up (at least four incoming messages), or low priority, in that precedence. Only incoming messages count toward traffic. A creator's **Move to** choice takes precedence over automatic sorting and is never changed by new messages.
+
+By default triage uses local keyword rules. To enable OpenAI classification for live messages, set the server-only `OPENAI_API_KEY` (model defaults to `gpt-5-nano`; override with `TRIAGE_MODEL`). This sends up to eight recent incoming message excerpts to OpenAI. The sample inbox uses only local rules, and if OpenAI is unavailable, live triage falls back to rules.
+
+Run `pnpm triage` with the server's Supabase environment to classify existing or pending conversations. Run `pnpm triage:eval` to score the rules against the labeled demo fixture without making network calls.
+
 ## How auth works
 
 | Piece                                       | Purpose                                                                                     |

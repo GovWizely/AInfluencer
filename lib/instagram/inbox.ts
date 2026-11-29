@@ -1,5 +1,7 @@
 import "server-only";
 
+import { triageConfig } from "@/lib/env";
+import { triageConversation } from "@/lib/inbox/triage.mjs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TablesInsert } from "@/lib/supabase/database.types";
 
@@ -70,6 +72,18 @@ export async function storeMessages(
   if (error) throw error;
 }
 
+export async function triageInstagramThreads(ids: Iterable<string>) {
+  const admin = createAdminClient();
+  const config = triageConfig();
+  for (const id of ids) {
+    try {
+      await triageConversation(admin, id, config);
+    } catch {
+      console.error("Instagram conversation could not be sorted");
+    }
+  }
+}
+
 async function storeThread(
   account: Account,
   thread: string,
@@ -93,6 +107,7 @@ async function storeThread(
       };
     }),
   );
+  return id;
 }
 
 export async function importFirstMessages(
@@ -115,7 +130,8 @@ export async function importMessages(account: Account, api: Instagram) {
       partial = true;
       return [];
     });
-    await storeThread(account, thread.id, messages);
+    const id = await storeThread(account, thread.id, messages);
+    if (id) await triageInstagramThreads([id]);
   }
   if (partial)
     throw new Error("Some Instagram conversations could not be loaded");
@@ -138,7 +154,7 @@ export async function storeIncomingMessage(
   if (error) throw error;
   if (data) {
     await storeMessages(data.id, [message]);
-    return;
+    return data.id;
   }
   for await (const thread of api.conversations(sender)) {
     const participant = await api
@@ -146,7 +162,7 @@ export async function storeIncomingMessage(
       .catch(() => ({ id: sender }));
     const id = await threadId(account.id, thread.id, participant);
     await storeMessages(id, [message]);
-    return;
+    return id;
   }
   throw new Error("Instagram conversation is not available yet");
 }
@@ -163,14 +179,18 @@ export async function redactUnsentMessage(
     .eq("account_id", accountId)
     .eq("participant_external_id", participantId);
   if (threads.error) throw threads.error;
-  if (!threads.data.length) return;
-  const { error } = await admin
+  if (!threads.data.length) return [];
+  const { data, error } = await admin
     .from("messages")
     .update({ body: "This message was unsent on Instagram." })
     .in(
       "conversation_id",
       threads.data.map(({ id }) => id),
     )
-    .eq("external_id", messageId);
+    .eq("external_id", messageId)
+    .select("conversation_id, direction");
   if (error) throw error;
+  return data
+    .filter((row) => row.direction === "inbound")
+    .map((row) => row.conversation_id);
 }

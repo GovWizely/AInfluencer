@@ -37,6 +37,7 @@ export type Database = {
       conversations: {
         Row: {
           account_id: string;
+          category: Database["public"]["Enums"]["inbox_category"] | null;
           created_at: string;
           external_id: string;
           id: string;
@@ -47,10 +48,19 @@ export type Database = {
           participant_handle: string;
           participant_name: string | null;
           read_at: string | null;
+          triage_confidence: number | null;
+          triage_pending: boolean | null;
+          triage_rank: number | null;
+          triage_reason: string | null;
+          triage_revision: number;
+          triage_source: string | null;
+          triaged_at: string | null;
+          triaged_revision: number;
         };
         ComputedFields: never;
         Insert: {
           account_id: string;
+          category?: Database["public"]["Enums"]["inbox_category"] | null;
           created_at?: string;
           external_id: string;
           id?: string;
@@ -61,9 +71,18 @@ export type Database = {
           participant_handle: string;
           participant_name?: string | null;
           read_at?: string | null;
+          triage_confidence?: number | null;
+          triage_pending?: never;
+          triage_rank?: never;
+          triage_reason?: string | null;
+          triage_revision?: number;
+          triage_source?: string | null;
+          triaged_at?: string | null;
+          triaged_revision?: number;
         };
         Update: {
           account_id?: string;
+          category?: Database["public"]["Enums"]["inbox_category"] | null;
           created_at?: string;
           external_id?: string;
           id?: string;
@@ -74,6 +93,14 @@ export type Database = {
           participant_handle?: string;
           participant_name?: string | null;
           read_at?: string | null;
+          triage_confidence?: number | null;
+          triage_pending?: never;
+          triage_rank?: never;
+          triage_reason?: string | null;
+          triage_revision?: number;
+          triage_source?: string | null;
+          triaged_at?: string | null;
+          triaged_revision?: number;
         };
         Relationships: [
           {
@@ -272,6 +299,13 @@ export type Database = {
         };
         Returns: string;
       };
+      move_inbox_conversation: {
+        Args: {
+          target_category: Database["public"]["Enums"]["inbox_category"];
+          target_conversation_id: string;
+        };
+        Returns: boolean;
+      };
       owns_account: { Args: { target_account_id: string }; Returns: boolean };
       owns_conversation: {
         Args: { target_conversation_id: string };
@@ -279,7 +313,7 @@ export type Database = {
       };
     };
     Enums: {
-      [_ in never]: never;
+      inbox_category: "sales_lead" | "follow_up" | "low_priority" | "spam";
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -409,6 +443,8 @@ export const Constants = {
     Enums: {},
   },
   public: {
-    Enums: {},
+    Enums: {
+      inbox_category: ["sales_lead", "follow_up", "low_priority", "spam"],
+    },
   },
 } as const;

@@ -11,7 +11,21 @@ import { admin, createUser, deleteUser, uniqueEmail } from "./helpers";
 
 const users: string[] = [];
 const requireUser = vi.hoisted(() => vi.fn());
+const background = vi.hoisted(() => [] as Array<() => Promise<void>>);
 vi.mock("server-only", () => ({}));
+vi.mock("next/server", () => ({
+  after: (task: () => Promise<void>) => background.push(task),
+}));
+vi.mock("@/lib/env", async () => {
+  const { publishableKey, supabaseUrl } = await import("./helpers");
+  return {
+    publicEnv: {
+      NEXT_PUBLIC_SUPABASE_URL: supabaseUrl,
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publishableKey,
+    },
+    triageConfig: () => ({}),
+  };
+});
 vi.mock("@/lib/auth/session", () => ({ requireUser }));
 vi.mock("next/navigation", () => ({
   redirect: (path: string): never => {
@@ -40,6 +54,10 @@ it("populates a new local inbox with sample conversations for the submitted hand
   expect(accounts.data).toEqual([{ handle: "example.creator" }]);
   const messages = await client.from("messages").select("id");
   expect(messages.data?.length).toBeGreaterThan(0);
+  const categories = await client.from("conversations").select("category");
+  expect(new Set(categories.data?.map((row) => row.category))).toEqual(
+    new Set(["sales_lead", "follow_up", "low_priority", "spam"]),
+  );
 
   async function preview(handle: string) {
     requireUser.mockResolvedValueOnce(user);
@@ -296,6 +314,11 @@ it("imports later Instagram threads when an earlier thread is unavailable", asyn
   expect((await client.from("messages").select("body")).data).toEqual([
     { body: "Hi!" },
   ]);
+  expect(
+    (await client.from("conversations").select("category").single()).data,
+  ).toEqual({
+    category: "low_priority",
+  });
 });
 
 it("verifies webhook challenges and stores a signed delivery once", async () => {
@@ -392,6 +415,13 @@ it("verifies webhook challenges and stores a signed delivery once", async () => 
   expect((await deliver("invalid")).status).toBe(401);
   expect((await deliver(signature)).status).toBe(200);
   expect((await deliver(signature)).status).toBe(200);
+  expect(background).toHaveLength(2);
+  for (const task of background.splice(0)) await task();
+  expect(
+    (await client.from("conversations").select("category").single()).data,
+  ).toEqual({
+    category: "low_priority",
+  });
   const messages = await client
     .from("messages")
     .select("external_id, body, direction")
@@ -413,6 +443,7 @@ it("verifies webhook challenges and stores a signed delivery once", async () => 
     ).status,
   ).toBe(200);
   expect((await deliver(signature)).status).toBe(200);
+  for (const task of background.splice(0)) await task();
   const redacted = await client
     .from("messages")
     .select("body")
