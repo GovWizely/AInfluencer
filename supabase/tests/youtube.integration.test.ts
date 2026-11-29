@@ -82,6 +82,64 @@ it("updates stored YouTube comment text only from a newer source version", async
   expect(Date.parse(data.messages[0].sent_at)).toBe(Date.parse(publishedAt));
 });
 
+it("makes a late-arriving YouTube reply unread without marking edits or duplicates unread", async () => {
+  const account = await commentAccount();
+  const readAt = "2026-11-25T14:00:00Z";
+  const top = {
+    id: "top",
+    snippet: {
+      textOriginal: "First comment",
+      publishedAt: "2026-11-25T12:00:00Z",
+    },
+  };
+  const viewerReply = {
+    id: "late",
+    snippet: { textOriginal: "Follow-up", publishedAt: "2026-11-25T13:00:00Z" },
+  };
+  const creatorReply = {
+    id: "creator",
+    snippet: {
+      textOriginal: "My reply",
+      publishedAt: "2026-11-25T15:00:00Z",
+      authorChannelId: { value: account.external_id },
+    },
+  };
+  const latest = () =>
+    admin
+      .from("conversations")
+      .select("last_inbound_at, read_at")
+      .eq("account_id", account.id)
+      .single()
+      .throwOnError();
+  const markRead = () =>
+    admin
+      .from("conversations")
+      .update({ read_at: readAt })
+      .eq("account_id", account.id)
+      .throwOnError();
+
+  await importYouTubeComments(account, commentApi(top));
+  await markRead();
+  const withReplies = commentApi(top, [viewerReply, creatorReply]);
+  await importYouTubeComments(account, withReplies);
+  const { data: unread } = await latest();
+  expect(unread.read_at).toBeNull();
+  expect(Date.parse(unread.last_inbound_at)).toBeLessThan(Date.parse(readAt));
+
+  await markRead();
+  const edited = {
+    ...viewerReply,
+    snippet: {
+      ...viewerReply.snippet,
+      textOriginal: "Edited",
+      updatedAt: "2026-11-25T19:00:00Z",
+    },
+  };
+  await importYouTubeComments(account, commentApi(top, [edited, creatorReply]));
+  const { data: read } = await latest();
+  expect(Date.parse(read.read_at)).toBe(Date.parse(readAt));
+});
+
 it("seeds sample comments once, scopes them to the creator, and filters them in the unified inbox", async () => {
   const owner = await newUser("youtube-sample");
   await admin
