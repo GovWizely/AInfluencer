@@ -40,7 +40,6 @@ export type Database = {
           account_id: string;
           expires_at: string | null;
           refresh_token: string | null;
-          scopes: string[];
         };
         ComputedFields: never;
         Insert: {
@@ -48,14 +47,12 @@ export type Database = {
           account_id: string;
           expires_at?: string | null;
           refresh_token?: string | null;
-          scopes?: string[];
         };
         Update: {
           access_token?: string;
           account_id?: string;
           expires_at?: string | null;
           refresh_token?: string | null;
-          scopes?: string[];
         };
         Relationships: [
           {
@@ -165,33 +162,6 @@ export type Database = {
             foreignKeyName: "conversations_account_id_fkey";
             columns: ["account_id"];
             isOneToOne: false;
-            referencedRelation: "social_accounts";
-            referencedColumns: ["id"];
-          },
-        ];
-      };
-      instagram_credentials: {
-        Row: {
-          access_token: string;
-          account_id: string;
-          expires_at: string;
-        };
-        ComputedFields: never;
-        Insert: {
-          access_token: string;
-          account_id: string;
-          expires_at: string;
-        };
-        Update: {
-          access_token?: string;
-          account_id?: string;
-          expires_at?: string;
-        };
-        Relationships: [
-          {
-            foreignKeyName: "instagram_credentials_account_id_fkey";
-            columns: ["account_id"];
-            isOneToOne: true;
             referencedRelation: "social_accounts";
             referencedColumns: ["id"];
           },

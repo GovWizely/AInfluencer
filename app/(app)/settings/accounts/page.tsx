@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { requireUser } from "@/lib/auth/session";
+import { isDemoAccount } from "@/lib/instagram/replies";
 import { isSocialPlatform, socialProviders } from "@/lib/social/providers";
 import { createClient } from "@/lib/supabase/server";
 
@@ -32,18 +34,17 @@ async function AccountList() {
   const supabase = await createClient();
   const { data: accounts, error } = await supabase
     .from("social_accounts")
-    .select("id, platform, handle, display_name")
+    .select("id, platform, external_id, handle, display_name")
     .order("handle");
-  if (error) throw new Error(`Failed to load accounts: ${error.message}`);
+  if (error) throw new Error("Couldn't load your social accounts.");
 
   const byPlatform = Map.groupBy(accounts, (account) => account.platform);
 
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-neutral-500">
-        Connecting new accounts isn&apos;t available yet. Disconnecting an
-        account deletes its imported data, its conversations, and any replies
-        you&apos;ve saved for that account.
+        Disconnecting an account deletes its imported data, its conversations,
+        and any replies you&apos;ve saved for that account.
       </p>
       {Object.keys(socialProviders)
         .filter(isSocialPlatform)
@@ -61,22 +62,26 @@ async function AccountList() {
                 <h2 id={`${platform}-heading`} className="font-semibold">
                   {name}
                 </h2>
-                <button
-                  type="button"
-                  disabled
-                  aria-label={`Connect ${name}`}
-                  className="rounded-md border border-neutral-200 px-3 py-1.5 text-sm font-medium text-neutral-500 dark:border-neutral-800"
-                >
-                  Connect
-                </button>
+                {platform === "instagram" ? (
+                  <Link
+                    href="/inbox?instagram=connect#connect-instagram"
+                    className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                  >
+                    Connect Instagram
+                  </Link>
+                ) : (
+                  <p className="text-sm text-neutral-500">
+                    Connecting is coming soon.
+                  </p>
+                )}
               </div>
               {connected.length ? (
                 <ul className="divide-y divide-neutral-200 border-t border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
                   {connected.map((account) => {
-                    const handle =
-                      platform === "reddit"
-                        ? `u/${account.handle}`
-                        : `@${account.handle}`;
+                    const handle = `@${account.handle}`;
+                    const demo =
+                      platform === "instagram" &&
+                      isDemoAccount(account.external_id);
 
                     return (
                       <li
@@ -90,6 +95,11 @@ async function AccountList() {
                           {account.display_name ? (
                             <p className="truncate text-sm text-neutral-500">
                               {handle}
+                            </p>
+                          ) : null}
+                          {demo ? (
+                            <p className="text-sm text-neutral-500">
+                              Sample account · not connected
                             </p>
                           ) : null}
                         </div>

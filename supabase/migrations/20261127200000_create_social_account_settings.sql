@@ -1,7 +1,7 @@
 alter table public.social_accounts
   drop constraint social_accounts_platform_check,
   add constraint social_accounts_platform_check
-    check (platform in ('instagram', 'facebook', 'reddit'));
+    check (platform in ('instagram', 'tiktok', 'youtube', 'facebook'));
 
 create policy "Users can delete their own accounts"
   on public.social_accounts for delete
@@ -9,18 +9,6 @@ create policy "Users can delete their own accounts"
   using (owner_id = (select auth.uid()));
 
 grant delete on table public.social_accounts to authenticated;
-
-create table public.account_credentials (
-  account_id uuid primary key references public.social_accounts (id) on delete cascade,
-  access_token text not null,
-  refresh_token text,
-  expires_at timestamptz,
-  scopes text[] not null default '{}'
-);
-
-alter table public.account_credentials enable row level security;
-revoke all on table public.account_credentials from public, anon, authenticated;
-grant select, insert, update, delete on table public.account_credentials to service_role;
 
 create table public.comments (
   id uuid primary key default gen_random_uuid(),

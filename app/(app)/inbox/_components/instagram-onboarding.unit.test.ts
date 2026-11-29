@@ -47,3 +47,19 @@ it.each([
     expect(html).toContain("Switch to professional account");
   },
 );
+
+it("opens the existing connection section when coming from settings", () => {
+  instagramConfig.mockReturnValue({});
+  const html = renderToStaticMarkup(
+    createElement(InstagramOnboarding, {
+      empty: false,
+      handle: undefined,
+      status: "connect",
+      hasDemo: false,
+    }),
+  );
+
+  expect(html).toContain('id="connect-instagram"');
+  expect(html).toContain('<details open=""');
+  expect(html).toContain("Connect Instagram");
+});

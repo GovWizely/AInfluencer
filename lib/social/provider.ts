@@ -4,7 +4,6 @@ export type SocialCredentials = {
   accessToken: string;
   refreshToken: string | null;
   expiresAt: string | null;
-  scopes: string[];
 };
 
 export type SocialAccount = {

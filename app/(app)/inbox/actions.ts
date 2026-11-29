@@ -15,7 +15,7 @@ import {
   isDemoAccount,
   replyWindowOpen,
 } from "@/lib/instagram/replies";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { readAccountCredentials } from "@/lib/social/credentials";
 import { createClient } from "@/lib/supabase/server";
 
 export type ReplyFormState = {
@@ -41,12 +41,19 @@ export async function sendReply(
   const { data: conversation } = await supabase
     .from("conversations")
     .select(
-      "id, participant_external_id, last_inbound_at, account:social_accounts!inner(id, external_id)",
+      "id, participant_external_id, last_inbound_at, account:social_accounts!inner(id, external_id, platform)",
     )
     .eq("id", parsed.data.conversationId)
     .maybeSingle();
   if (!conversation)
     return { error: "We couldn't find this conversation.", body };
+
+  if (conversation.account.platform !== "instagram") {
+    return {
+      error: "Replies aren't available here for this account yet.",
+      body,
+    };
+  }
 
   if (!isDemoAccount(conversation.account.external_id)) {
     if (!replyWindowOpen(conversation.last_inbound_at))
@@ -61,19 +68,17 @@ export async function sendReply(
     }
     let sent;
     try {
-      const { data, error } = await createAdminClient()
-        .from("instagram_credentials")
-        .select("access_token, expires_at")
-        .eq("account_id", conversation.account.id)
-        .maybeSingle();
-      if (error) throw error;
-      if (!data || Date.parse(data.expires_at) <= Date.now()) {
+      const credential = await readAccountCredentials(conversation.account.id);
+      if (
+        !credential?.expiresAt ||
+        Date.parse(credential.expiresAt) <= Date.now()
+      ) {
         return {
           error: "Connect your Instagram again from the inbox to send a reply.",
           body,
         };
       }
-      sent = await instagram(config, data.access_token).send(
+      sent = await instagram(config, credential.accessToken).send(
         conversation.account.external_id,
         conversation.participant_external_id,
         parsed.data.body,

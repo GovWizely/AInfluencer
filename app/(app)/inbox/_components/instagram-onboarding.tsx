@@ -60,7 +60,11 @@ export function InstagramOnboarding({
     );
 
   return (
-    <section aria-label="Connect Instagram" className="flex flex-col gap-4">
+    <section
+      id="connect-instagram"
+      aria-label="Connect Instagram"
+      className="flex flex-col gap-4"
+    >
       {notice || hasDemo ? (
         <p
           role="status"
@@ -82,7 +86,14 @@ export function InstagramOnboarding({
           {!guided ? <CreatorGuide /> : null}
         </div>
       ) : (
-        <details open={guided || status === "different" || undefined}>
+        <details
+          open={
+            guided ||
+            status === "different" ||
+            status === "connect" ||
+            undefined
+          }
+        >
           <summary className="cursor-pointer text-sm font-medium">
             {demo ? "Preview another handle" : "Connect Instagram"}
           </summary>

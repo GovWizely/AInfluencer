@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { sendReply } from "@/app/(app)/inbox/actions";
+import {
+  readAccountCredentials,
+  saveAccountCredentials,
+} from "@/lib/social/credentials";
+import type { SocialPlatform } from "@/lib/social/providers";
 
 import {
   admin,
@@ -11,8 +18,19 @@ import {
 } from "./helpers";
 
 const owners: string[] = [];
+const { getCurrentUser, createClient } = vi.hoisted(() => ({
+  getCurrentUser: vi.fn(),
+  createClient: vi.fn(),
+}));
 
-async function setupAccount(platform: "facebook" | "reddit") {
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/auth/session", () => ({ getCurrentUser }));
+vi.mock("@/lib/supabase/server", () => ({ createClient }));
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => admin,
+}));
+
+async function setupAccount(platform: SocialPlatform) {
   const { user, client } = await createUser(uniqueEmail(platform));
   owners.push(user.id);
   const { data: account, error: accountError } = await admin
@@ -51,12 +69,10 @@ async function setupAccount(platform: "facebook" | "reddit") {
     .single();
   if (commentError) throw commentError;
 
-  const { error: credentialsError } = await admin
-    .from("account_credentials")
-    .insert({ account_id: account.id, access_token: "fixture-token" });
-  if (credentialsError) throw credentialsError;
+  await saveAccountCredentials(account.id, { accessToken: "fixture-token" });
 
   return {
+    user,
     client,
     accountId: account.id,
     postId: post.id,
@@ -70,7 +86,7 @@ describe("social account settings RLS", () => {
 
   beforeAll(async () => {
     alice = await setupAccount("facebook");
-    bob = await setupAccount("reddit");
+    bob = await setupAccount("tiktok");
   });
 
   afterAll(async () => {
@@ -108,6 +124,53 @@ describe("social account settings RLS", () => {
         .eq("account_id", alice.accountId);
       expect(write.error?.code).toBe("42501");
     }
+  });
+
+  it("stores and replaces credentials for other providers in the shared table", async () => {
+    const youtube = await setupAccount("youtube");
+    expect(await readAccountCredentials(youtube.accountId)).toEqual({
+      accessToken: "fixture-token",
+      refreshToken: null,
+      expiresAt: null,
+    });
+
+    const rotated = {
+      accessToken: "new-access",
+      refreshToken: "new-refresh",
+      expiresAt: "2030-01-01T00:00:00+00:00",
+    };
+    await saveAccountCredentials(youtube.accountId, rotated);
+    expect(await readAccountCredentials(youtube.accountId)).toEqual(rotated);
+    expect(await readAccountCredentials(bob.accountId)).toEqual({
+      accessToken: "fixture-token",
+      refreshToken: null,
+      expiresAt: null,
+    });
+    expect(await readAccountCredentials(randomUUID())).toBeNull();
+  });
+
+  it("does not send a different provider's reply through Instagram", async () => {
+    const { data: thread, error } = await admin
+      .from("conversations")
+      .insert({
+        account_id: bob.accountId,
+        external_id: "tiktok-thread",
+        participant_handle: "reader",
+        participant_external_id: "reader-id",
+        last_inbound_at: new Date().toISOString(),
+      })
+      .select("id")
+      .single();
+    if (error) throw error;
+    getCurrentUser.mockResolvedValueOnce(bob.user);
+    createClient.mockResolvedValueOnce(bob.client);
+    const form = new FormData();
+    form.set("body", "A reply");
+
+    await expect(sendReply(thread.id, { error: null }, form)).resolves.toEqual({
+      body: "A reply",
+      error: "Replies aren't available here for this account yet.",
+    });
   });
 
   it("allows only the owner to disconnect and cascades to their imported data", async () => {

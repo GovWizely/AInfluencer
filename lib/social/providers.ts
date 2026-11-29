@@ -1,7 +1,8 @@
 export const socialProviders = {
   instagram: { name: "Instagram" },
+  tiktok: { name: "TikTok" },
+  youtube: { name: "YouTube" },
   facebook: { name: "Facebook" },
-  reddit: { name: "Reddit" },
 } as const;
 
 export type SocialPlatform = keyof typeof socialProviders;
