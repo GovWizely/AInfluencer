@@ -34,6 +34,7 @@ export function commentRow(
     direction: outbound ? "outbound" : "inbound",
     sent_by: outbound ? "creator" : "fan",
     sent_at: comment.snippet.publishedAt,
+    source_updated_at: comment.snippet.updatedAt ?? comment.snippet.publishedAt,
     body: Array.from(
       comment.snippet.textOriginal?.trim() ||
         comment.snippet.textDisplay?.trim() ||
@@ -79,15 +80,14 @@ async function storeThreads(accountId: string, threads: Thread[]) {
   const comments = new Map(
     threads.map((thread) => [thread.external_id, thread.comments]),
   );
-  const stored = await admin.from("messages").upsert(
-    data.flatMap(({ id, external_id }) =>
+  const stored = await admin.rpc("store_youtube_comments", {
+    comments: data.flatMap(({ id, external_id }) =>
       (comments.get(external_id) ?? []).map((comment) => ({
         ...comment,
         conversation_id: id,
       })),
     ),
-    { onConflict: "conversation_id,external_id", ignoreDuplicates: true },
-  );
+  });
   if (stored.error) throw stored.error;
 }
 

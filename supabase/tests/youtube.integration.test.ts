@@ -5,7 +5,8 @@ import {
   readAccountCredentials,
   saveAccountCredentials,
 } from "@/lib/social/credentials";
-import { seedYouTubeSample } from "@/lib/youtube/inbox";
+import { youtube, type YouTubeComment } from "@/lib/youtube/google";
+import { importYouTubeComments, seedYouTubeSample } from "@/lib/youtube/inbox";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { admin, createUser, deleteUser, uniqueEmail } from "./helpers";
@@ -22,6 +23,64 @@ async function newUser(label: string) {
   return result;
 }
 afterAll(() => Promise.all(users.map(deleteUser)));
+
+async function commentAccount() {
+  const { user } = await newUser("youtube-import");
+  const { data } = await admin
+    .from("social_accounts")
+    .insert({
+      owner_id: user.id,
+      platform: "youtube",
+      external_id: user.id,
+      handle: "video.studio",
+    })
+    .select("id, external_id")
+    .single()
+    .throwOnError();
+  return data;
+}
+
+function commentApi(
+  topLevelComment: YouTubeComment,
+  comments: YouTubeComment[] = [],
+) {
+  return {
+    ...youtube("unused"),
+    threads: async () => [
+      { snippet: { topLevelComment }, replies: { comments } },
+    ],
+  };
+}
+
+it("updates stored YouTube comment text only from a newer source version", async () => {
+  const account = await commentAccount();
+  const publishedAt = "2026-11-25T12:00:00Z";
+  const original = {
+    id: "original",
+    snippet: { textOriginal: "Original", publishedAt },
+  };
+  const edited = {
+    ...original,
+    snippet: {
+      ...original.snippet,
+      textOriginal: "Edited",
+      updatedAt: "2026-11-25T13:00:00Z",
+    },
+  };
+  for (const comment of [original, edited, original]) {
+    await importYouTubeComments(account, commentApi(comment));
+  }
+  const { data } = await admin
+    .from("conversations")
+    .select("last_message_preview, messages(body, sent_at)")
+    .eq("account_id", account.id)
+    .single()
+    .throwOnError();
+  expect(data.last_message_preview).toBe("Edited");
+  expect(data.messages).toHaveLength(1);
+  expect(data.messages[0].body).toBe("Edited");
+  expect(Date.parse(data.messages[0].sent_at)).toBe(Date.parse(publishedAt));
+});
 
 it("seeds sample comments once, scopes them to the creator, and filters them in the unified inbox", async () => {
   const owner = await newUser("youtube-sample");

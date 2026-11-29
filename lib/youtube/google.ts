@@ -103,6 +103,7 @@ const comment = z.object({
     authorDisplayName: z.string().optional(),
     authorChannelId: z.object({ value: z.string() }).optional(),
     publishedAt: z.iso.datetime({ offset: true }),
+    updatedAt: z.iso.datetime({ offset: true }).optional(),
   }),
 });
 
