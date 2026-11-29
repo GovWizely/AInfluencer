@@ -193,7 +193,7 @@ export async function redactUnsentMessage(
   if (!threads.data.length) return [];
   const { data, error } = await admin
     .from("messages")
-    .update({ body: "This message was unsent on Instagram." })
+    .update({ body: "This message was unsent on Instagram.", is_unsent: true })
     .in(
       "conversation_id",
       threads.data.map(({ id }) => id),

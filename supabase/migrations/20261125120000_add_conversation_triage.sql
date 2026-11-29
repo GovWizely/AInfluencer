@@ -1,5 +1,16 @@
 create type public.inbox_category as enum ('sales_lead', 'follow_up', 'low_priority', 'spam');
 
+alter table public.messages
+  add column is_unsent boolean not null default false;
+
+update public.messages m
+set is_unsent = true
+from public.conversations c
+where c.id = m.conversation_id
+  and c.participant_external_id is not null
+  and m.external_id is not null
+  and m.body = 'This message was unsent on Instagram.';
+
 alter table public.conversations
   add column category public.inbox_category,
   add column triage_confidence double precision check (triage_confidence between 0 and 1),
@@ -34,8 +45,8 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'UPDATE' and
-     (new.conversation_id, new.direction, new.body, new.sent_at) is not distinct from
-     (old.conversation_id, old.direction, old.body, old.sent_at) then
+     (new.conversation_id, new.direction, new.body, new.sent_at, new.is_unsent) is not distinct from
+     (old.conversation_id, old.direction, old.body, old.sent_at, old.is_unsent) then
     return null;
   end if;
 

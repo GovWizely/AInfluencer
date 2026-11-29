@@ -146,6 +146,7 @@ export type Database = {
           direction: string;
           external_id: string | null;
           id: string;
+          is_unsent: boolean;
           sent_at: string;
           sent_by: string;
         };
@@ -156,6 +157,7 @@ export type Database = {
           direction: string;
           external_id?: string | null;
           id?: string;
+          is_unsent?: boolean;
           sent_at?: string;
           sent_by: string;
         };
@@ -165,6 +167,7 @@ export type Database = {
           direction?: string;
           external_id?: string | null;
           id?: string;
+          is_unsent?: boolean;
           sent_at?: string;
           sent_by?: string;
         };

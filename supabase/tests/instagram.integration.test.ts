@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 
 import { GET, POST } from "@/app/api/instagram/webhook/route";
+import { triageConversation } from "@/lib/inbox/triage.mjs";
 import { importMessages } from "@/lib/instagram/inbox";
 import { instagram } from "@/lib/instagram/meta";
 import { handleSchema } from "@/lib/instagram/onboarding";
@@ -462,4 +463,26 @@ it("verifies webhook challenges and stores a signed delivery once", async () => 
     .eq("id", thread.data?.id)
     .single();
   expect(preview.data?.last_message_preview).toBe(redacted.data?.body);
+  expect(
+    (await client.from("conversations").select("category").single()).data,
+  ).toEqual({ category: null });
+
+  expect(
+    (
+      await admin.from("messages").insert(
+        ["Thanks", "I saw your latest post", "One more question"].map(
+          (body) => ({
+            conversation_id: thread.data!.id,
+            direction: "inbound",
+            sent_by: "fan",
+            body,
+          }),
+        ),
+      )
+    ).error,
+  ).toBeNull();
+  await triageConversation(admin, thread.data!.id);
+  expect(
+    (await client.from("conversations").select("category").single()).data,
+  ).toEqual({ category: "low_priority" });
 });
