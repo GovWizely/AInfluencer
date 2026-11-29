@@ -149,6 +149,7 @@ export function facebook(config: FacebookConfig, token: string) {
   const pagesPage = pageSchema(fbPageSchema);
   const postsPage = pageSchema(postSchema);
   const commentsPage = pageSchema(commentSchema);
+  const repliesPage = pageSchema(commentReplySchema);
 
   return {
     async pages(maxPages = 4, signal?: AbortSignal) {
@@ -206,7 +207,27 @@ export function facebook(config: FacebookConfig, token: string) {
           commentsPage,
           { signal },
         );
-        items.push(...page.data);
+        for (const comment of page.data) {
+          let nextReply = comment.comments?.paging?.next
+            ? new URL(comment.comments.paging.next)
+            : undefined;
+          for (
+            let replyPageIndex = 1;
+            nextReply && replyPageIndex < maxPages;
+            replyPageIndex++
+          ) {
+            const extra: z.infer<typeof repliesPage> = await call(
+              nextReply,
+              repliesPage,
+              { signal },
+            );
+            comment.comments?.data.push(...extra.data);
+            nextReply = extra.paging?.next
+              ? new URL(extra.paging.next)
+              : undefined;
+          }
+          items.push(comment);
+        }
         next = page.paging?.next ? new URL(page.paging.next) : undefined;
       }
       return items;

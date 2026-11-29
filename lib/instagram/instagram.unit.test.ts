@@ -313,6 +313,19 @@ describe("Instagram message delivery", () => {
             ],
           });
         }
+        if (href.includes("after=ig-reply-cursor")) {
+          return Response.json({
+            data: [
+              {
+                id: "c-3",
+                text: "Anytime!",
+                timestamp: "2026-01-01T12:12:00+0000",
+                username: "creator",
+                from: { id: "ig-creator", username: "creator" },
+              },
+            ],
+          });
+        }
         if (href.includes("/media-1/comments")) {
           return Response.json({
             data: [
@@ -332,6 +345,9 @@ describe("Instagram message delivery", () => {
                       from: { id: "ig-creator", username: "creator" },
                     },
                   ],
+                  paging: {
+                    next: "https://graph.instagram.com/v27.0/c-1/replies?after=ig-reply-cursor",
+                  },
                 },
               },
             ],
@@ -352,7 +368,7 @@ describe("Instagram message delivery", () => {
 
     const comments = await api.comments("media-1");
     expect(comments).toHaveLength(1);
-    expect(comments[0].replies?.data[0].id).toBe("c-2");
+    expect(comments[0].replies?.data.map((r) => r.id)).toEqual(["c-2", "c-3"]);
 
     const reply = await api.replyToComment("c-1", "Thanks so much!");
     expect(reply).toEqual({ id: "reply-99" });

@@ -138,6 +138,18 @@ describe("Facebook Graph client", () => {
             ],
           });
         }
+        if (href.includes("after=reply-cursor")) {
+          return Response.json({
+            data: [
+              {
+                id: "fb-c3",
+                message: "Following up with tracking info!",
+                created_time: "2026-01-01T10:12:00+0000",
+                from: { id: "page-1", name: "Studio Coffee" },
+              },
+            ],
+          });
+        }
         if (href.includes("/comments") && init?.method !== "POST") {
           return Response.json({
             data: [
@@ -155,6 +167,9 @@ describe("Facebook Graph client", () => {
                       from: { id: "page-1", name: "Studio Coffee" },
                     },
                   ],
+                  paging: {
+                    next: "https://graph.facebook.com/v27.0/fb-c1/comments?after=reply-cursor",
+                  },
                 },
               },
             ],
@@ -180,7 +195,10 @@ describe("Facebook Graph client", () => {
 
     const comments = await pageApi.comments("page-1_post-1");
     expect(comments).toHaveLength(1);
-    expect(comments[0].comments?.data[0].id).toBe("fb-c2");
+    expect(comments[0].comments?.data.map((r) => r.id)).toEqual([
+      "fb-c2",
+      "fb-c3",
+    ]);
 
     const reply = await pageApi.replyToComment("fb-c1", "Thanks Maya!");
     expect(reply).toEqual({ id: "fb-reply-1" });

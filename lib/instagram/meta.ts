@@ -313,6 +313,7 @@ export function instagram(
       signal?: AbortSignal,
     ) {
       const commentPage = pageSchema(commentSchema);
+      const replyPage = pageSchema(commentReplySchema);
       const items: InstagramComment[] = [];
       let next: URL | undefined = url(
         `${encodeURIComponent(mediaId)}/comments`,
@@ -328,7 +329,27 @@ export function instagram(
           commentPage,
           { signal },
         );
-        items.push(...page.data);
+        for (const comment of page.data) {
+          let nextReply = comment.replies?.paging?.next
+            ? new URL(comment.replies.paging.next)
+            : undefined;
+          for (
+            let replyPageIndex = 1;
+            nextReply && replyPageIndex < maxPages;
+            replyPageIndex++
+          ) {
+            const extra: z.infer<typeof replyPage> = await call(
+              nextReply,
+              replyPage,
+              { signal },
+            );
+            comment.replies?.data.push(...extra.data);
+            nextReply = extra.paging?.next
+              ? new URL(extra.paging.next)
+              : undefined;
+          }
+          items.push(comment);
+        }
         next = page.paging?.next ? new URL(page.paging.next) : undefined;
       }
       return items;
