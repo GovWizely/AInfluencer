@@ -1,7 +1,5 @@
-import { publicEnv } from "@/lib/env";
-import { instagramConfig } from "@/lib/instagram/config";
 import { handleSchema } from "@/lib/instagram/onboarding";
-import { isLocalSupabaseUrl } from "@/scripts/demo/seed.mjs";
+import { instagramOnboardingMode } from "@/lib/instagram/onboarding-mode";
 
 import { InstagramConnect } from "./instagram-connect";
 
@@ -33,12 +31,8 @@ export function InstagramOnboarding({
   handle: unknown;
   hasDemo: boolean;
 }) {
-  const enabled = !!instagramConfig();
-  const demo =
-    !enabled &&
-    process.env.NODE_ENV === "development" &&
-    !!process.env.SUPABASE_SECRET_KEY &&
-    isLocalSupabaseUrl(publicEnv.NEXT_PUBLIC_SUPABASE_URL);
+  const mode = instagramOnboardingMode();
+  const demo = mode === "demo";
   const pendingHandle = handleSchema.safeParse(handle);
   const notice =
     typeof status === "string" && Object.hasOwn(messages, status)
@@ -46,7 +40,7 @@ export function InstagramOnboarding({
       : null;
   const guided = status === "personal" || status === "denied";
   const form =
-    enabled || demo ? (
+    mode !== "unavailable" ? (
       <InstagramConnect
         key={pendingHandle.data}
         handle={pendingHandle.data ?? ""}
@@ -60,7 +54,11 @@ export function InstagramOnboarding({
     );
 
   return (
-    <section aria-label="Connect Instagram" className="flex flex-col gap-4">
+    <section
+      id="connect-instagram"
+      aria-label="Connect Instagram"
+      className="flex flex-col gap-4"
+    >
       {notice || hasDemo ? (
         <p
           role="status"
@@ -82,7 +80,14 @@ export function InstagramOnboarding({
           {!guided ? <CreatorGuide /> : null}
         </div>
       ) : (
-        <details open={guided || status === "different" || undefined}>
+        <details
+          open={
+            guided ||
+            status === "different" ||
+            status === "connect" ||
+            undefined
+          }
+        >
           <summary className="cursor-pointer text-sm font-medium">
             {demo ? "Preview another handle" : "Connect Instagram"}
           </summary>

@@ -11,7 +11,7 @@ import {
   connectCookieSchema,
   inboxUrl,
 } from "@/lib/instagram/onboarding";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { connectInstagramAccount } from "@/lib/social/credentials";
 
 export const maxDuration = 300;
 
@@ -56,23 +56,19 @@ export async function GET(request: Request) {
     } else if (profile.username.toLowerCase() !== handle) {
       status = "different";
     } else {
-      const { data, error } = await createAdminClient().rpc(
-        "connect_instagram",
-        {
-          creator_id: user.id,
-          instagram_id: profile.user_id,
-          instagram_handle: profile.username,
-          instagram_name: profile.name || profile.username,
-          follower_count: profile.followers_count ?? 0,
-          credential: credential.token,
-          expiration: credential.expiresAt,
-        },
-      );
-      if (error) throw error;
-      if (!data) {
+      const accountId = await connectInstagramAccount({
+        creator_id: user.id,
+        instagram_id: profile.user_id,
+        instagram_handle: profile.username,
+        instagram_name: profile.name || profile.username,
+        follower_count: profile.followers_count ?? 0,
+        credential: credential.token,
+        expiration: credential.expiresAt,
+      });
+      if (!accountId) {
         status = "taken";
       } else {
-        const account = { id: data, external_id: profile.user_id };
+        const account = { id: accountId, external_id: profile.user_id };
         const history = instagram(config, credential.token, profile.user_id);
         after(async () => {
           try {

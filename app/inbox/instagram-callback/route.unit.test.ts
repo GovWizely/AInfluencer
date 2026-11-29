@@ -14,6 +14,7 @@ const { after, importFirstMessages, importMessages, subscribe } = vi.hoisted(
 );
 
 vi.mock("next/server", () => ({ after }));
+vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({
   redirect: (path: string): never => {
     throw new Error(path);

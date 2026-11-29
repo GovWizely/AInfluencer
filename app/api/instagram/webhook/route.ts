@@ -73,15 +73,13 @@ export async function POST(request: Request) {
     for (const event of parseEvents(payload)) {
       const result = await admin
         .from("social_accounts")
-        .select(
-          "id, external_id, instagram_credentials!inner(access_token, expires_at)",
-        )
+        .select("id, external_id, account_credentials!inner(access_token)")
         .eq("platform", "instagram")
         .eq("external_id", event.accountId)
         .maybeSingle();
       if (result.error) throw result.error;
       const account = result.data;
-      const credential = account?.instagram_credentials;
+      const credential = account?.account_credentials;
       if (!account || !credential) continue;
       if (event.deleted) {
         await redactUnsentMessage(

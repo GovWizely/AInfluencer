@@ -220,15 +220,32 @@ it("keeps Instagram credentials server-only and prevents another creator from cl
     (await bob.client.rpc("connect_instagram", args)).error,
   ).not.toBeNull();
   expect(
-    (await alice.client.from("instagram_credentials").select("access_token"))
+    (await alice.client.from("account_credentials").select("access_token"))
       .error,
   ).not.toBeNull();
   const { data: credential } = await admin
-    .from("instagram_credentials")
+    .from("account_credentials")
     .select("access_token")
     .eq("account_id", created.data)
     .single();
   expect(credential?.access_token).toBe(args.credential);
+
+  const updated = await admin.rpc("connect_instagram", {
+    ...args,
+    credential: "replacement-credential",
+  });
+  expect(updated.error).toBeNull();
+  expect(updated.data).toBe(created.data);
+  const replacement = await admin
+    .from("account_credentials")
+    .select("access_token, refresh_token")
+    .eq("account_id", created.data)
+    .single();
+  expect(replacement.error).toBeNull();
+  expect(replacement.data).toEqual({
+    access_token: "replacement-credential",
+    refresh_token: null,
+  });
 
   const thread = await admin
     .from("conversations")
