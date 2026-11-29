@@ -11,6 +11,8 @@ type Account = { id: string; external_id: string };
 type Participant = { id: string; username?: string };
 type Message = Omit<TablesInsert<"messages">, "conversation_id">;
 
+const triageConcurrency = 5;
+
 export function messageBody(text: string | null | undefined) {
   return Array.from(text?.trim() || "View this message on Instagram.")
     .slice(0, 2000)
@@ -72,21 +74,23 @@ export async function storeMessages(
   if (error) throw error;
 }
 
-export async function triageInstagramThreads(ids: Iterable<string>) {
+function createInstagramTriage() {
   const admin = createAdminClient();
   const config = triageConfig();
-  const batchSize = 5;
+  return async (id: string) => {
+    try {
+      await triageConversation(admin, id, config);
+    } catch {
+      console.error("Instagram conversation could not be sorted");
+    }
+  };
+}
+
+export async function triageInstagramThreads(ids: Iterable<string>) {
+  const triage = createInstagramTriage();
   const threads = Array.from(ids);
-  for (let i = 0; i < threads.length; i += batchSize) {
-    await Promise.all(
-      threads.slice(i, i + batchSize).map(async (id) => {
-        try {
-          await triageConversation(admin, id, config);
-        } catch {
-          console.error("Instagram conversation could not be sorted");
-        }
-      }),
-    );
+  for (let i = 0; i < threads.length; i += triageConcurrency) {
+    await Promise.all(threads.slice(i, i + triageConcurrency).map(triage));
   }
 }
 
@@ -131,7 +135,20 @@ export async function importFirstMessages(
 
 export async function importMessages(account: Account, api: Instagram) {
   let partial = false;
-  const saved = new Set<string>();
+  const triage = createInstagramTriage();
+  const waiting: string[] = [];
+  const active = new Set<Promise<void>>();
+
+  function startNext() {
+    const id = waiting.shift();
+    if (!id) return;
+    const task = triage(id).finally(() => {
+      active.delete(task);
+      startNext();
+    });
+    active.add(task);
+  }
+
   try {
     for await (const thread of api.conversations()) {
       const messages = await api.messages(thread.id).catch(() => {
@@ -139,10 +156,13 @@ export async function importMessages(account: Account, api: Instagram) {
         return [];
       });
       const id = await storeThread(account, thread.id, messages);
-      if (id) saved.add(id);
+      if (id) {
+        waiting.push(id);
+        if (active.size < triageConcurrency) startNext();
+      }
     }
   } finally {
-    if (saved.size) await triageInstagramThreads(saved);
+    while (active.size) await Promise.all(active);
   }
   if (partial)
     throw new Error("Some Instagram conversations could not be loaded");
