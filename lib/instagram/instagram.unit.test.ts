@@ -6,6 +6,7 @@ import {
   authorizationUrl,
   exchangeCode,
   instagram,
+  isInstagramPermissionError,
   refreshAccessToken,
 } from "./meta";
 import { handleSchema } from "./onboarding";
@@ -359,6 +360,22 @@ describe("Instagram message delivery", () => {
       method: "POST",
       body: { message: "Thanks so much!" },
     });
+  });
+
+  it("flags Meta OAuth/permission failures for reconnect", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: { code: 10 } }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+    const api = instagram(config, "token");
+    await expect(api.comments("media-1")).rejects.toSatisfy(
+      isInstagramPermissionError,
+    );
   });
 
   it("parses Instagram comment webhook events and identifies comment threads", () => {

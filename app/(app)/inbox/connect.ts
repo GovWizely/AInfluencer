@@ -10,7 +10,11 @@ import { requireUser } from "@/lib/auth/session";
 import { publicEnv } from "@/lib/env";
 import { instagramConfig } from "@/lib/instagram/config";
 import { importInstagramComments } from "@/lib/instagram/inbox";
-import { authorizationUrl, instagram } from "@/lib/instagram/meta";
+import {
+  authorizationUrl,
+  instagram,
+  isInstagramPermissionError,
+} from "@/lib/instagram/meta";
 import {
   connectCookie,
   handleSchema,
@@ -91,8 +95,8 @@ export async function refreshInstagramComments(form: FormData) {
         instagram(config, credential.accessToken, data.external_id),
       );
     }
-  } catch {
-    status = "commentsFailed";
+  } catch (error) {
+    status = isInstagramPermissionError(error) ? "reconnect" : "commentsFailed";
   }
   redirect(inboxUrl(status, data.handle));
 }

@@ -91,6 +91,27 @@ export function authorizationUrl(
   return url;
 }
 
+export class InstagramRequestError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code?: number,
+  ) {
+    super(`Instagram request failed (${status})`);
+    this.name = "InstagramRequestError";
+  }
+}
+
+export function isInstagramPermissionError(error: unknown) {
+  return (
+    error instanceof InstagramRequestError &&
+    (error.status === 401 ||
+      error.status === 403 ||
+      error.code === 10 ||
+      error.code === 190 ||
+      error.code === 200)
+  );
+}
+
 async function request<T>(url: URL, schema: z.ZodType<T>, init?: RequestInit) {
   const timeout = AbortSignal.timeout(15_000);
   const response = await fetch(url, {
@@ -99,8 +120,12 @@ async function request<T>(url: URL, schema: z.ZodType<T>, init?: RequestInit) {
     signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
     redirect: "error",
   });
-  if (!response.ok)
-    throw new Error(`Instagram request failed (${response.status})`);
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const code =
+      typeof payload?.error?.code === "number" ? payload.error.code : undefined;
+    throw new InstagramRequestError(response.status, code);
+  }
   return schema.parse(await response.json());
 }
 

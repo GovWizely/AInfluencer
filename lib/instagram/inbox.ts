@@ -3,7 +3,11 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TablesInsert } from "@/lib/supabase/database.types";
 
-import type { Instagram, InstagramComment } from "./meta";
+import {
+  type Instagram,
+  type InstagramComment,
+  isInstagramPermissionError,
+} from "./meta";
 import { instagramCommentExternalId, instagramCommentPrefix } from "./replies";
 
 type Account = { id: string; external_id: string; handle?: string };
@@ -245,7 +249,8 @@ export async function importInstagramComments(
       { onConflict: "account_id,external_id" },
     );
     if (error) throw error;
-    const comments = await api.comments(post.id).catch(() => {
+    const comments = await api.comments(post.id).catch((err) => {
+      if (isInstagramPermissionError(err)) throw err;
       partial = true;
       return [];
     });
