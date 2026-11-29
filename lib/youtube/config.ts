@@ -1,6 +1,5 @@
 import "server-only";
 
-import { publicEnv } from "@/lib/env";
 import { isLocalSupabaseUrl } from "@/scripts/demo/seed.mjs";
 
 export function youtubeConfig() {
@@ -38,6 +37,6 @@ export function youtubeSampleAvailable() {
   return (
     process.env.NODE_ENV === "development" &&
     !!process.env.SUPABASE_SECRET_KEY &&
-    isLocalSupabaseUrl(publicEnv.NEXT_PUBLIC_SUPABASE_URL)
+    isLocalSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL)
   );
 }
