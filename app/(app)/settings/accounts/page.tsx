@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { requireUser } from "@/lib/auth/session";
+import { instagramOnboardingMode } from "@/lib/instagram/onboarding-mode";
 import { isDemoAccount } from "@/lib/instagram/replies";
 import { isSocialPlatform, socialProviders } from "@/lib/social/providers";
 import { createClient } from "@/lib/supabase/server";
@@ -39,6 +40,7 @@ async function AccountList() {
   if (error) throw new Error("Couldn't load your social accounts.");
 
   const byPlatform = Map.groupBy(accounts, (account) => account.platform);
+  const canOnboardInstagram = instagramOnboardingMode() !== "unavailable";
 
   return (
     <div className="flex flex-col gap-4">
@@ -62,7 +64,7 @@ async function AccountList() {
                 <h2 id={`${platform}-heading`} className="font-semibold">
                   {name}
                 </h2>
-                {platform === "instagram" ? (
+                {platform === "instagram" && canOnboardInstagram ? (
                   <Link
                     href="/inbox?instagram=connect#connect-instagram"
                     className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"

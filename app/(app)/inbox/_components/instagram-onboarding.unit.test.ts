@@ -63,3 +63,21 @@ it("opens the existing connection section when coming from settings", () => {
   expect(html).toContain('<details open=""');
   expect(html).toContain("Connect Instagram");
 });
+
+it("does not offer a sample inbox without a server key in development", () => {
+  instagramConfig.mockReturnValue(null);
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("SUPABASE_SECRET_KEY", undefined);
+
+  const html = renderToStaticMarkup(
+    createElement(InstagramOnboarding, {
+      empty: true,
+      handle: undefined,
+      status: undefined,
+      hasDemo: false,
+    }),
+  );
+
+  expect(html).toContain("Connecting Instagram is coming soon.");
+  expect(html).not.toContain("Open sample inbox");
+});
