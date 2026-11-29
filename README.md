@@ -47,7 +47,7 @@ The app fetches the profile only after consent. It imports up to the 20 latest m
 
 Demo seeding, Instagram imports, and incoming messages classify threads as spam, sales leads (buying, booking or paid partnerships), follow up (at least four incoming messages), or low priority, in that precedence. Only incoming messages count toward traffic. A creator's **Move to** choice takes precedence over automatic sorting and is never changed by new messages.
 
-By default triage uses local keyword rules. To enable OpenAI classification for live messages, set the server-only `OPENAI_API_KEY` (model defaults to `gpt-5-nano`; override with `TRIAGE_MODEL`). This sends up to eight recent incoming message excerpts to OpenAI. The sample inbox uses only local rules, and if OpenAI is unavailable, live triage falls back to rules.
+By default triage uses local keyword rules. To enable Claude classification for live messages, set the server-only `ANTHROPIC_API_KEY` (model defaults to `claude-haiku-5-5`; override with `TRIAGE_MODEL`). This sends up to eight recent incoming message excerpts to Anthropic. The sample inbox uses only local rules, and if Anthropic is unavailable, live triage falls back to rules.
 
 Run `pnpm triage` with the server's Supabase environment to classify existing or pending conversations. Run `pnpm triage:eval` to score the rules against the labeled demo fixture without making network calls.
 

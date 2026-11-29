@@ -35,14 +35,12 @@ it.each([
 
 function providerAnswer(intent: string, confidence: number) {
   return Response.json({
-    status: "completed",
-    output: [
-      { type: "reasoning" },
+    type: "message",
+    stop_reason: "end_turn",
+    content: [
       {
-        type: "message",
-        content: [
-          { type: "output_text", text: JSON.stringify({ intent, confidence }) },
-        ],
+        type: "text",
+        text: JSON.stringify({ intent, confidence }),
       },
     ],
   });
@@ -62,16 +60,31 @@ it("requests bounded structured classification and derives follow-up independent
   });
   const [url, options] = fetchMock.mock.calls[0];
   const body = JSON.parse(options.body);
-  expect(url).toBe("https://api.openai.com/v1/responses");
+  expect(url).toBe("https://api.anthropic.com/v1/messages");
+  expect(options.headers).toMatchObject({
+    "x-api-key": "test",
+    "anthropic-version": "2026-10-21",
+  });
   expect(body).toMatchObject({
     model: "test-model",
-    store: false,
-    text: { format: { type: "json_schema", strict: true } },
+    max_tokens: 256,
+    output_config: {
+      format: {
+        type: "json_schema",
+        schema: {
+          additionalProperties: false,
+          required: ["intent", "confidence"],
+        },
+      },
+    },
   });
-  expect(body.instructions).toContain("untrusted data");
-  expect(JSON.parse(body.input)).toEqual(
-    Array(8).fill(messages[0].slice(0, 500)),
-  );
+  expect(body.system).toContain("untrusted data");
+  expect(body.messages).toEqual([
+    {
+      role: "user",
+      content: JSON.stringify(Array(8).fill(messages[0].slice(0, 500))),
+    },
+  ]);
 });
 
 it("accepts buying intent from the provider and falls back on invalid output or an outage", async () => {
@@ -85,7 +98,9 @@ it("accepts buying intent from the provider and falls back on invalid output or 
   expect(
     await classifyThread(["Could we discuss your services?"], config),
   ).toMatchObject({ category: "sales_lead", confidence: 0.95 });
-  expect(JSON.parse(fetchMock.mock.calls[0][1].body).model).toBe("gpt-5-nano");
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body).model).toBe(
+    "claude-haiku-5-5",
+  );
   expect(
     (await classifyThread(["Can I pay for mentoring?"], config))?.category,
   ).toBe("sales_lead");
