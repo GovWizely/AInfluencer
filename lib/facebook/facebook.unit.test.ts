@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { FacebookConfig } from "./config";
+import { type FacebookConfig, facebookConfig } from "./config";
 import { commentBody } from "./inbox";
 import { authorizationUrl, exchangeCode, facebook } from "./meta";
 import { handleSchema, matchesPageHandle } from "./onboarding";
@@ -19,9 +19,21 @@ const config: FacebookConfig = {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("Facebook onboarding", () => {
+  it("rejects non-loopback HTTP Facebook redirect URIs", () => {
+    vi.stubEnv("FACEBOOK_APP_ID", "fb-app");
+    vi.stubEnv("FACEBOOK_APP_SECRET", "fb-secret");
+    vi.stubEnv("SUPABASE_SECRET_KEY", "sb-secret");
+    vi.stubEnv("FACEBOOK_REDIRECT_URI", "http://example.test/callback");
+    expect(facebookConfig()).toBeNull();
+
+    vi.stubEnv("FACEBOOK_REDIRECT_URI", "https://example.test/callback");
+    expect(facebookConfig()?.redirectUri).toBe("https://example.test/callback");
+  });
+
   it("normalizes a Page handle and rejects URLs", () => {
     expect(handleSchema.parse(" @Studio.Page ")).toBe("studio.page");
     expect(
