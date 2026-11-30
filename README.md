@@ -57,6 +57,8 @@ By default triage uses local keyword rules. To enable Claude classification for 
 
 Run `pnpm triage` with the server's Supabase environment to classify existing or pending conversations. Run `pnpm triage:eval` to score the rules against the labeled demo fixture without making network calls.
 
+Run `pnpm triage:eval --live` with `ANTHROPIC_API_KEY` in the environment or `.env.local` to score Claude against the same fixture. The command reports how many threads fell back to keyword rules and exits nonzero if any did. Configured Claude calls that fall back also emit a server warning without logging message content or credentials.
+
 ## How auth works
 
 | Piece                                       | Purpose                                                                                     |

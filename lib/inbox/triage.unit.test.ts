@@ -2,7 +2,10 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { classifyThread } from "./triage.mjs";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 it.each([
   [[], undefined],
@@ -28,8 +31,10 @@ it.each([
   async (messages, category) => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect((await classifyThread(messages))?.category).toBe(category);
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(warning).not.toHaveBeenCalled();
   },
 );
 
@@ -92,19 +97,52 @@ it("accepts buying intent from the provider and falls back on invalid output or 
     .fn()
     .mockResolvedValueOnce(providerAnswer("sales_lead", 0.95))
     .mockResolvedValueOnce(providerAnswer("follow_up", 2))
-    .mockRejectedValueOnce(new Error("timeout"));
+    .mockRejectedValueOnce(new DOMException("private data", "TimeoutError"));
   vi.stubGlobal("fetch", fetchMock);
+  const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
   const config = { apiKey: "test" };
   expect(
     await classifyThread(["Could we discuss your services?"], config),
-  ).toMatchObject({ category: "sales_lead", confidence: 0.95 });
+  ).toMatchObject({
+    category: "sales_lead",
+    confidence: 0.95,
+    source: "claude",
+  });
+  expect(warning).not.toHaveBeenCalled();
   expect(JSON.parse(fetchMock.mock.calls[0][1].body).model).toBe(
     "claude-haiku-5-5",
   );
   expect(
-    (await classifyThread(["Can I pay for mentoring?"], config))?.category,
-  ).toBe("sales_lead");
+    await classifyThread(["Can I pay for mentoring?"], config),
+  ).toMatchObject({ category: "sales_lead", source: "rules" });
   expect((await classifyThread(["Buy followers now!"], config))?.category).toBe(
     "spam",
   );
+  expect(warning.mock.calls).toEqual([
+    [
+      "Claude triage fell back to keyword rules: Invalid classification response (ZodError)",
+    ],
+    [
+      "Claude triage fell back to keyword rules: Request timed out (TimeoutError)",
+    ],
+  ]);
 });
+
+it.each([
+  [new Response("private response", { status: 401 }), "HTTP 401"],
+  [new Response("private response"), "Invalid JSON (SyntaxError)"],
+])(
+  "warns safely when Claude's response cannot be used",
+  async (response, reason) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(
+      await classifyThread(["Hello, thanks for your recent post!"], {
+        apiKey: "private key",
+      }),
+    ).toMatchObject({ category: "low_priority", source: "rules" });
+    expect(warning.mock.calls).toEqual([
+      [`Claude triage fell back to keyword rules: ${reason}`],
+    ]);
+  },
+);
