@@ -79,8 +79,10 @@ export function sampleInbox(
   occupiedHandles: Iterable<string>,
   existingThreadKeys: ReadonlySet<string> = new Set(),
 ) {
-  const layout = demo.accounts.find(
-    (account) => account.conversations.length > 0,
+  const layout = demo.accounts.find((account) =>
+    account.conversations.some(
+      (thread) => thread.expected_category === "follow_up",
+    ),
   );
   if (!layout) throw new Error("No sample conversations available");
 
@@ -133,11 +135,15 @@ export function sampleInbox(
               messages: thread.messages.map((message, turn) => ({
                 ...message,
                 body:
-                  turn === 0
-                    ? `Hey @${handle}! ${prompt} ${topic}${punctuation}`
-                    : message.direction === "outbound"
-                      ? `Thanks for writing, @${participantHandle}! I'm planning to share more about ${topic} soon.`
-                      : `Thanks, @${handle}! I'll keep an eye out for more about ${topic}.`,
+                  turn === 0 && thread.expected_category === "sales_lead"
+                    ? `Hey @${handle}! We'd love to sponsor a post about ${topic}. What are your rates?`
+                    : turn === 0 && thread.expected_category === "spam"
+                      ? `Hey @${handle}, want 10K real followers in 7 days? Message us now!`
+                      : turn === 0
+                        ? `Hey @${handle}! ${prompt} ${topic}${punctuation}`
+                        : message.direction === "outbound"
+                          ? `Thanks for writing, @${participantHandle}! I'm planning to share more about ${topic} soon.`
+                          : `Thanks, @${handle}! I'll keep an eye out for more about ${topic}.`,
               })),
             };
           })

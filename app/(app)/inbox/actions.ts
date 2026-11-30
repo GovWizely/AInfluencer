@@ -9,6 +9,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { facebookConfig } from "@/lib/facebook/config";
 import { storeFacebookComments } from "@/lib/facebook/inbox";
 import { facebook } from "@/lib/facebook/meta";
+import { categorySchema } from "@/lib/inbox/categories.mjs";
 import { replySchema } from "@/lib/inbox/schemas";
 import { instagramConfig } from "@/lib/instagram/config";
 import { storeMessages } from "@/lib/instagram/inbox";
@@ -249,4 +250,25 @@ export async function markConversationRead(conversationId: string) {
     .update({ read_at: new Date().toISOString() })
     .eq("id", conversationId);
   if (error) console.error("markConversationRead failed", { code: error.code });
+}
+
+export async function moveConversation(
+  conversationId: string,
+  _error: string | null,
+  formData: FormData,
+): Promise<string | null> {
+  const category = categorySchema.safeParse(formData.get("category"));
+  if (!category.success || !z.uuid().safeParse(conversationId).success)
+    return "Choose a category to move this conversation.";
+  if (!(await getCurrentUser())) redirect(LOGIN_PATH);
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("move_inbox_conversation", {
+    target_conversation_id: conversationId,
+    target_category: category.data,
+  });
+  if (error || !data) return "We couldn't move this conversation. Try again.";
+
+  refresh();
+  return null;
 }

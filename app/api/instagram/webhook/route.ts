@@ -1,9 +1,12 @@
+import { after } from "next/server";
+
 import { instagramConfig } from "@/lib/instagram/config";
 import {
   messageBody,
   redactUnsentMessage,
   storeIncomingComment,
   storeIncomingMessage,
+  triageInstagramThreads,
 } from "@/lib/instagram/inbox";
 import { instagram } from "@/lib/instagram/meta";
 import {
@@ -75,6 +78,7 @@ export async function POST(request: Request) {
   }
   try {
     const admin = createAdminClient();
+    const pendingTriage = new Set<string>();
     for (const event of parseEvents(payload)) {
       const result = await admin
         .from("social_accounts")
@@ -87,14 +91,15 @@ export async function POST(request: Request) {
       const credential = account?.account_credentials;
       if (!account || !credential) continue;
       if (event.deleted) {
-        await redactUnsentMessage(
+        const ids = await redactUnsentMessage(
           account.id,
           event.participantId,
           event.messageId,
         );
+        for (const id of ids) pendingTriage.add(id);
         continue;
       }
-      await storeIncomingMessage(
+      const id = await storeIncomingMessage(
         account,
         instagram(config, credential.access_token, account.external_id),
         event.participantId,
@@ -106,6 +111,7 @@ export async function POST(request: Request) {
           sent_at: event.sentAt,
         },
       );
+      if (!event.outbound) pendingTriage.add(id);
     }
     for (const comment of parseCommentEvents(payload)) {
       const result = await admin
@@ -125,6 +131,7 @@ export async function POST(request: Request) {
         sentAt: comment.sentAt,
       });
     }
+    if (pendingTriage.size) after(() => triageInstagramThreads(pendingTriage));
   } catch {
     console.error("Instagram message could not be stored");
     return new Response(null, { status: 503 });

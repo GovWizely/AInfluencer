@@ -1,6 +1,8 @@
 // Loads the demo fixture under one user. Uses deterministic external IDs so
 // re-running updates rows in place instead of duplicating them.
 
+import { triageConversation } from "../../lib/inbox/triage.mjs";
+
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
@@ -9,7 +11,13 @@ function must({ data, error }, what) {
   return data;
 }
 
-export async function seedDemo(admin, ownerId, fixture, now = Date.now()) {
+export async function seedDemo(
+  admin,
+  ownerId,
+  fixture,
+  now = Date.now(),
+  triage,
+) {
   const summary = { accounts: 0, posts: 0, conversations: 0, messages: 0 };
 
   for (const account of fixture.accounts) {
@@ -90,6 +98,7 @@ export async function seedDemo(admin, ownerId, fixture, now = Date.now()) {
         `messages for ${conversation.key}`,
       );
       summary.messages += conversation.messages.length;
+      await triageConversation(admin, thread.id, triage);
     }
   }
 

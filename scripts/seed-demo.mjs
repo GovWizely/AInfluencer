@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 
 import { createClient } from "@supabase/supabase-js";
 
+import { triageConfig } from "../lib/inbox/triage-config.mjs";
 import {
   findOrCreateUser,
   isLocalSupabaseUrl,
@@ -44,7 +45,13 @@ const fixture = JSON.parse(
 );
 
 const { user, created } = await findOrCreateUser(admin, values.email);
-const summary = await seedDemo(admin, user.id, fixture);
+const summary = await seedDemo(
+  admin,
+  user.id,
+  fixture,
+  Date.now(),
+  triageConfig(),
+);
 console.log(
   `${created ? "Created" : "Found"} ${user.email}; seeded ${summary.accounts} accounts, ${summary.posts} posts, ${summary.conversations} conversations, ${summary.messages} messages.`,
 );

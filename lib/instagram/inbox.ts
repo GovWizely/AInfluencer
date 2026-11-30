@@ -1,5 +1,7 @@
 import "server-only";
 
+import { triageConfig } from "@/lib/env";
+import { triageConversation } from "@/lib/inbox/triage.mjs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TablesInsert } from "@/lib/supabase/database.types";
 
@@ -13,6 +15,8 @@ import { instagramCommentExternalId, instagramCommentPrefix } from "./replies";
 type Account = { id: string; external_id: string; handle?: string };
 type Participant = { id?: string; username?: string };
 type Message = Omit<TablesInsert<"messages">, "conversation_id">;
+
+const triageConcurrency = 5;
 
 export function messageBody(text: string | null | undefined) {
   return Array.from(text?.trim() || "View this message on Instagram.")
@@ -81,6 +85,26 @@ export async function storeMessages(
   if (error) throw error;
 }
 
+function createInstagramTriage() {
+  const admin = createAdminClient();
+  const config = triageConfig();
+  return async (id: string) => {
+    try {
+      await triageConversation(admin, id, config);
+    } catch {
+      console.error("Instagram conversation could not be sorted");
+    }
+  };
+}
+
+export async function triageInstagramThreads(ids: Iterable<string>) {
+  const triage = createInstagramTriage();
+  const threads = Array.from(ids);
+  for (let i = 0; i < threads.length; i += triageConcurrency) {
+    await Promise.all(threads.slice(i, i + triageConcurrency).map(triage));
+  }
+}
+
 async function storeThread(
   account: Account,
   thread: string,
@@ -104,6 +128,7 @@ async function storeThread(
       };
     }),
   );
+  return id;
 }
 
 export async function importFirstMessages(
@@ -121,12 +146,34 @@ export async function importFirstMessages(
 
 export async function importMessages(account: Account, api: Instagram) {
   let partial = false;
-  for await (const thread of api.conversations()) {
-    const messages = await api.messages(thread.id).catch(() => {
-      partial = true;
-      return [];
+  const triage = createInstagramTriage();
+  const waiting: string[] = [];
+  const active = new Set<Promise<void>>();
+
+  function startNext() {
+    const id = waiting.shift();
+    if (!id) return;
+    const task = triage(id).finally(() => {
+      active.delete(task);
+      startNext();
     });
-    await storeThread(account, thread.id, messages);
+    active.add(task);
+  }
+
+  try {
+    for await (const thread of api.conversations()) {
+      const messages = await api.messages(thread.id).catch(() => {
+        partial = true;
+        return [];
+      });
+      const id = await storeThread(account, thread.id, messages);
+      if (id) {
+        waiting.push(id);
+        if (active.size < triageConcurrency) startNext();
+      }
+    }
+  } finally {
+    while (active.size) await Promise.all(active);
   }
   if (partial)
     throw new Error("Some Instagram conversations could not be loaded");
@@ -150,7 +197,7 @@ export async function storeIncomingMessage(
   if (error) throw error;
   if (data) {
     await storeMessages(data.id, [message]);
-    return;
+    return data.id;
   }
   for await (const thread of api.conversations(sender)) {
     const participant = await api
@@ -158,7 +205,7 @@ export async function storeIncomingMessage(
       .catch(() => ({ id: sender }));
     const id = await threadId(account.id, thread.id, participant);
     await storeMessages(id, [message]);
-    return;
+    return id;
   }
   throw new Error("Instagram conversation is not available yet");
 }
@@ -176,16 +223,20 @@ export async function redactUnsentMessage(
     .eq("participant_external_id", participantId)
     .not("external_id", "like", `${instagramCommentPrefix}%`);
   if (threads.error) throw threads.error;
-  if (!threads.data.length) return;
-  const { error } = await admin
+  if (!threads.data.length) return [];
+  const { data, error } = await admin
     .from("messages")
-    .update({ body: "This message was unsent on Instagram." })
+    .update({ body: "This message was unsent on Instagram.", is_unsent: true })
     .in(
       "conversation_id",
       threads.data.map(({ id }) => id),
     )
-    .eq("external_id", messageId);
+    .eq("external_id", messageId)
+    .select("conversation_id, direction");
   if (error) throw error;
+  return data
+    .filter((row) => row.direction === "inbound")
+    .map((row) => row.conversation_id);
 }
 
 function isCreatorComment(

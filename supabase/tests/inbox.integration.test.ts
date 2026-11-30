@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { getConversation } from "@/lib/inbox/queries";
+import { getConversation, listConversations } from "@/lib/inbox/queries";
+import { triageConversation } from "@/lib/inbox/triage.mjs";
 import { findOrCreateUser, seedDemo } from "@/scripts/demo/seed.mjs";
 
 import {
@@ -98,6 +99,143 @@ it("loads the latest 100 messages and displays them oldest to newest", async () 
   expect(conversation?.messages.map(({ body }) => body)).toEqual(
     Array.from({ length: 100 }, (_, n) => `message ${n + 2}`),
   );
+});
+
+it("reclassifies new inbound messages but preserves a creator's move", async () => {
+  const { user, client } = await setupUser("inbox-triage");
+  const { client: otherClient } = await setupUser("inbox-triage-other");
+  await seedDemo(admin, user.id, smallFixture);
+  const thread = await conversationFor(user.id);
+
+  async function triageFields() {
+    const { data, error } = await client
+      .from("conversations")
+      .select("category, triage_source, triage_pending, triage_reason")
+      .eq("id", thread.id)
+      .single();
+    expect(error).toBeNull();
+    return data;
+  }
+
+  const move = {
+    target_conversation_id: thread.id,
+    target_category: "follow_up",
+  };
+  expect((await otherClient.rpc("move_inbox_conversation", move)).data).toBe(
+    false,
+  );
+  expect(
+    (await anonClient().rpc("move_inbox_conversation", move)).error,
+  ).not.toBeNull();
+  expect(
+    (
+      await client
+        .from("conversations")
+        .update({
+          category: "spam",
+          triage_reason: "Not allowed",
+        })
+        .eq("id", thread.id)
+    ).error?.code,
+  ).toBe("42501");
+  expect(await triageFields()).toMatchObject({
+    category: "low_priority",
+    triage_source: "auto",
+    triage_pending: false,
+  });
+
+  // The oldest inbound message arrives after the rest of the thread.
+  expect(
+    (
+      await admin.from("messages").insert({
+        conversation_id: thread.id,
+        direction: "inbound",
+        sent_by: "fan",
+        body: "Can I pay for mentoring?",
+        sent_at: "2020-01-01T00:00:00Z",
+      })
+    ).error,
+  ).toBeNull();
+  expect((await triageFields())?.triage_pending).toBe(true);
+  expect(await triageConversation(admin, thread.id)).toBe(true);
+  expect(await triageFields()).toMatchObject({
+    category: "sales_lead",
+    triage_source: "auto",
+    triage_pending: false,
+  });
+
+  expect((await client.rpc("move_inbox_conversation", move)).data).toBe(true);
+  expect(
+    (
+      await admin.from("messages").insert({
+        conversation_id: thread.id,
+        direction: "inbound",
+        sent_by: "fan",
+        body: "Want 10K real followers in 7 days?",
+      })
+    ).error,
+  ).toBeNull();
+  expect(await triageConversation(admin, thread.id)).toBe(false);
+  expect(await triageFields()).toEqual({
+    category: "follow_up",
+    triage_source: "manual",
+    triage_pending: false,
+    triage_reason: "You moved this conversation here.",
+  });
+});
+
+it("keeps outbound-only threads visible alongside a full page of sorted threads", async () => {
+  const { user, client } = await setupUser("inbox-unsorted");
+  const { data: account, error: accountError } = await admin
+    .from("social_accounts")
+    .insert({
+      owner_id: user.id,
+      platform: "instagram",
+      external_id: user.id,
+      handle: "creator",
+    })
+    .select("id")
+    .single();
+  expect(accountError).toBeNull();
+
+  const { data: threads, error: threadError } = await admin
+    .from("conversations")
+    .insert(
+      Array.from({ length: 201 }, (_, index) => ({
+        account_id: account!.id,
+        external_id: `thread-${index}`,
+        participant_handle: "reader",
+        category: index === 200 ? null : "low_priority",
+      })),
+    )
+    .select("id, category");
+  expect(threadError).toBeNull();
+  const unsorted = threads!.find(({ category }) => category === null);
+  expect(
+    (
+      await admin.from("messages").insert({
+        conversation_id: unsorted!.id,
+        direction: "outbound",
+        sent_by: "creator",
+        body: "Hello!",
+      })
+    ).error,
+  ).toBeNull();
+
+  createClient.mockResolvedValueOnce(client);
+  const all = await listConversations();
+  expect(all).toHaveLength(201);
+  expect(all).toContainEqual(
+    expect.objectContaining({ id: unsorted!.id, category: null }),
+  );
+
+  createClient.mockResolvedValueOnce(client);
+  const filtered = await listConversations({
+    accountId: account!.id,
+    platform: "instagram",
+    category: "unsorted",
+  });
+  expect(filtered.map(({ id }) => id)).toEqual([unsorted!.id]);
 });
 
 describe("inbox RLS", () => {
@@ -257,6 +395,29 @@ describe("seedDemo", () => {
   const fixture = JSON.parse(
     readFileSync("supabase/fixtures/demo-instagram.json", "utf8"),
   );
+
+  it("sorts sales leads first and spam last and combines category, platform and account", async () => {
+    const { user, client } = await setupUser("inbox-filters");
+    await seedDemo(admin, user.id, { accounts: fixture.accounts.slice(1, 3) });
+
+    createClient.mockResolvedValueOnce(client);
+    const all = await listConversations();
+    expect(all.at(0)?.category).toBe("sales_lead");
+    expect(all.at(-1)?.category).toBe("spam");
+    const accountId = all[0].account.id;
+    const sales = all.filter(({ category }) => category === "sales_lead");
+    expect(new Set(sales.map(({ account }) => account.id)).size).toBe(2);
+
+    createClient.mockResolvedValueOnce(client);
+    const filtered = await listConversations({
+      accountId,
+      platform: "instagram",
+      category: "sales_lead",
+    });
+    expect(filtered).toEqual(
+      sales.filter(({ account }) => account.id === accountId),
+    );
+  });
 
   it("is idempotent and keeps user replies", async () => {
     const { user, created: isNew } = await findOrCreateUser(

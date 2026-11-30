@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 
 import { GET, POST } from "@/app/api/instagram/webhook/route";
+import { triageConversation } from "@/lib/inbox/triage.mjs";
 import {
   importInstagramComments,
   importMessages,
@@ -17,7 +18,21 @@ import { admin, createUser, deleteUser, uniqueEmail } from "./helpers";
 
 const users: string[] = [];
 const requireUser = vi.hoisted(() => vi.fn());
+const background = vi.hoisted(() => [] as Array<() => Promise<void>>);
 vi.mock("server-only", () => ({}));
+vi.mock("next/server", () => ({
+  after: (task: () => Promise<void>) => background.push(task),
+}));
+vi.mock("@/lib/env", async () => {
+  const { publishableKey, supabaseUrl } = await import("./helpers");
+  return {
+    publicEnv: {
+      NEXT_PUBLIC_SUPABASE_URL: supabaseUrl,
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publishableKey,
+    },
+    triageConfig: () => ({}),
+  };
+});
 vi.mock("@/lib/auth/session", () => ({ requireUser }));
 vi.mock("next/navigation", () => ({
   redirect: (path: string): never => {
@@ -46,6 +61,10 @@ it("populates a new local inbox with sample conversations for the submitted hand
   expect(accounts.data).toEqual([{ handle: "example.creator" }]);
   const messages = await client.from("messages").select("id");
   expect(messages.data?.length).toBeGreaterThan(0);
+  const categories = await client.from("conversations").select("category");
+  expect(new Set(categories.data?.map((row) => row.category))).toEqual(
+    new Set(["sales_lead", "follow_up", "low_priority", "spam"]),
+  );
 
   async function preview(handle: string) {
     requireUser.mockResolvedValueOnce(user);
@@ -301,6 +320,20 @@ it("imports later Instagram threads when an earlier thread is unavailable", asyn
   vi.spyOn(api, "conversations").mockImplementation(async function* () {
     yield { id: "unavailable" };
     yield { id: "available" };
+    await vi.waitFor(
+      async () => {
+        const { data, error } = await client
+          .from("conversations")
+          .select("category, last_message_preview")
+          .single();
+        expect(error).toBeNull();
+        expect(data).toEqual({
+          category: "low_priority",
+          last_message_preview: "Hi!",
+        });
+      },
+      { timeout: 2000 },
+    );
   });
   vi.spyOn(api, "messages")
     .mockRejectedValueOnce(new Error("unavailable"))
@@ -319,6 +352,11 @@ it("imports later Instagram threads when an earlier thread is unavailable", asyn
   expect((await client.from("messages").select("body")).data).toEqual([
     { body: "Hi!" },
   ]);
+  expect(
+    (await client.from("conversations").select("category").single()).data,
+  ).toEqual({
+    category: "low_priority",
+  });
 });
 
 it("verifies webhook challenges and stores a signed delivery once", async () => {
@@ -415,6 +453,13 @@ it("verifies webhook challenges and stores a signed delivery once", async () => 
   expect((await deliver("invalid")).status).toBe(401);
   expect((await deliver(signature)).status).toBe(200);
   expect((await deliver(signature)).status).toBe(200);
+  expect(background).toHaveLength(2);
+  for (const task of background.splice(0)) await task();
+  expect(
+    (await client.from("conversations").select("category").single()).data,
+  ).toEqual({
+    category: "low_priority",
+  });
   const messages = await client
     .from("messages")
     .select("external_id, body, direction")
@@ -436,6 +481,7 @@ it("verifies webhook challenges and stores a signed delivery once", async () => 
     ).status,
   ).toBe(200);
   expect((await deliver(signature)).status).toBe(200);
+  for (const task of background.splice(0)) await task();
   const redacted = await client
     .from("messages")
     .select("body")
@@ -448,6 +494,28 @@ it("verifies webhook challenges and stores a signed delivery once", async () => 
     .eq("id", thread.data?.id)
     .single();
   expect(preview.data?.last_message_preview).toBe(redacted.data?.body);
+  expect(
+    (await client.from("conversations").select("category").single()).data,
+  ).toEqual({ category: null });
+
+  expect(
+    (
+      await admin.from("messages").insert(
+        ["Thanks", "I saw your latest post", "One more question"].map(
+          (body) => ({
+            conversation_id: thread.data!.id,
+            direction: "inbound",
+            sent_by: "fan",
+            body,
+          }),
+        ),
+      )
+    ).error,
+  ).toBeNull();
+  await triageConversation(admin, thread.data!.id);
+  expect(
+    (await client.from("conversations").select("category").single()).data,
+  ).toEqual({ category: "low_priority" });
 });
 
 it("imports Instagram post comments and stores incoming comment webhooks", async () => {

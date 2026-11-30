@@ -4,6 +4,11 @@ import { Suspense } from "react";
 import { requireUser } from "@/lib/auth/session";
 import { facebookConfig } from "@/lib/facebook/config";
 import {
+  categories,
+  categoryLabels,
+  categorySchema,
+} from "@/lib/inbox/categories.mjs";
+import {
   avatarInitial,
   formatFollowers,
   formatRelativeTime,
@@ -28,14 +33,6 @@ function platformLabel(platform: string) {
     : platform;
 }
 
-function filterUrl(platform?: Platform, account?: string) {
-  const params = new URLSearchParams({
-    ...(platform ? { platform } : {}),
-    ...(account ? { account } : {}),
-  });
-  return params.size ? `/inbox?${params}` : "/inbox";
-}
-
 export const metadata = { title: "Inbox · AInfluencer" };
 
 export default function InboxPage({ searchParams }: PageProps<"/inbox">) {
@@ -55,10 +52,21 @@ async function Inbox({
   searchParams,
 }: Pick<PageProps<"/inbox">, "searchParams">) {
   await requireUser();
-  const { account, platform, instagram, handle, facebook, facebookHandle } =
-    await searchParams;
+  const {
+    account,
+    category,
+    platform,
+    instagram,
+    handle,
+    facebook,
+    facebookHandle,
+  } = await searchParams;
   const platformFilter =
     platform === "instagram" || platform === "facebook" ? platform : undefined;
+  const categoryFilter =
+    category === "unsorted"
+      ? category
+      : categorySchema.safeParse(category).data;
   const accountId = accountFilterSchema.parse(
     typeof account === "string" ? account : undefined,
   );
@@ -94,7 +102,11 @@ async function Inbox({
     (a) => !platformFilter || a.platform === platformFilter,
   );
   const selected = visibleAccounts.find((a) => a.id === accountId);
-  const conversations = await listConversations(selected?.id, platformFilter);
+  const conversations = await listConversations({
+    accountId: selected?.id,
+    platform: platformFilter,
+    category: categoryFilter,
+  });
   const refreshableInstagram = instagramConfig()
     ? visibleAccounts.filter(
         (a) =>
@@ -111,23 +123,47 @@ async function Inbox({
           (!selected || selected.id === a.id),
       )
     : [];
+  const filters = {
+    account: selected?.id,
+    platform: platformFilter,
+    category: categoryFilter,
+  };
+  function filterHref(change: Partial<typeof filters>) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries({ ...filters, ...change })) {
+      if (value) params.set(key, value);
+    }
+    const query = params.toString();
+    return query ? `/inbox?${query}` : "/inbox";
+  }
+  const spam = categoryFilter
+    ? []
+    : conversations.filter((c) => c.category === "spam");
+  const leads = categoryFilter
+    ? []
+    : conversations.filter((c) => c.category === "sales_lead");
+  const main = categoryFilter
+    ? conversations
+    : conversations.filter(
+        (c) => c.category !== "spam" && c.category !== "sales_lead",
+      );
 
   return (
     <div className="flex flex-col gap-4">
       {onboarding}
       <nav aria-label="Filter by platform" className="flex flex-wrap gap-2">
         <FilterChip
-          href={filterUrl(undefined, selected?.id)}
+          href={filterHref({ platform: undefined })}
           active={!platformFilter}
           label="All platforms"
         />
         {(Object.keys(platforms) as Platform[]).map((p) => (
           <FilterChip
             key={p}
-            href={filterUrl(
-              p,
-              selected?.platform === p ? selected.id : undefined,
-            )}
+            href={filterHref({
+              platform: p,
+              account: selected?.platform === p ? selected.id : undefined,
+            })}
             active={platformFilter === p}
             label={platforms[p]}
           />
@@ -135,14 +171,14 @@ async function Inbox({
       </nav>
       <nav aria-label="Filter by account" className="flex flex-wrap gap-2">
         <FilterChip
-          href={filterUrl(platformFilter)}
+          href={filterHref({ account: undefined })}
           active={!selected}
           label="All accounts"
         />
         {visibleAccounts.map((a) => (
           <FilterChip
             key={a.id}
-            href={filterUrl(platformFilter, a.id)}
+            href={filterHref({ account: a.id })}
             active={selected?.id === a.id}
             label={`@${a.handle}`}
             detail={[
@@ -154,6 +190,26 @@ async function Inbox({
               .join(" · ")}
           />
         ))}
+      </nav>
+      <nav aria-label="Filter by category" className="flex flex-wrap gap-2">
+        <FilterChip
+          href={filterHref({ category: undefined })}
+          active={!categoryFilter}
+          label="All categories"
+        />
+        {categories.map((category) => (
+          <FilterChip
+            key={category}
+            href={filterHref({ category })}
+            active={category === categoryFilter}
+            label={categoryLabels[category]}
+          />
+        ))}
+        <FilterChip
+          href={filterHref({ category: "unsorted" })}
+          active={categoryFilter === "unsorted"}
+          label="Unsorted"
+        />
       </nav>
       {refreshableInstagram.map((a) => (
         <form key={a.id} action={refreshInstagramComments}>
@@ -172,83 +228,121 @@ async function Inbox({
         </form>
       ))}
 
-      {conversations.length === 0 ? (
+      {!conversations.length ? (
         <p className="rounded-md border border-dashed border-neutral-300 p-6 text-center text-neutral-500 dark:border-neutral-700">
-          No conversations{selected ? ` for @${selected.handle}` : ""} yet.
+          {categoryFilter
+            ? categoryFilter === "unsorted"
+              ? "No unsorted conversations."
+              : "No conversations in this category."
+            : `No conversations${selected ? ` for @${selected.handle}` : ""} yet.`}
         </p>
-      ) : (
-        <ul className="divide-y divide-neutral-200 rounded-md border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
-          {conversations.map((c) => {
-            const unread = isUnread(c);
-            const name = c.participant_name || `@${c.participant_handle}`;
-            const isFb = c.account.platform === "facebook";
-            const isIgComment =
-              c.account.platform === "instagram" &&
-              isInstagramComment(c.external_id);
-            const kindLabel = isFb
-              ? "Facebook comment"
-              : isIgComment
-                ? "Instagram comment"
-                : platformLabel(c.account.platform);
-            return (
-              <li key={c.id}>
-                <Link
-                  href={`/inbox/${c.id}`}
-                  className="flex items-start gap-3 px-4 py-3 hover:bg-neutral-50 dark:hover:bg-neutral-900"
-                >
-                  <span
-                    aria-hidden
-                    className="mt-1 flex size-9 shrink-0 items-center justify-center rounded-full bg-neutral-200 text-sm font-medium uppercase dark:bg-neutral-800"
-                  >
-                    {avatarInitial(name)}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="flex items-baseline justify-between gap-2">
-                      <span
-                        className={`truncate ${unread ? "font-semibold" : ""}`}
-                      >
-                        {name}{" "}
-                        {!isFb ? (
-                          <span className="font-normal text-neutral-500">
-                            @{c.participant_handle}
-                          </span>
-                        ) : null}
-                      </span>
-                      {c.last_message_at ? (
-                        <time
-                          dateTime={c.last_message_at}
-                          className="shrink-0 text-xs text-neutral-500"
-                        >
-                          {formatRelativeTime(c.last_message_at)}
-                        </time>
-                      ) : null}
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <span
-                        className={`truncate text-sm ${unread ? "text-neutral-900 dark:text-neutral-100" : "text-neutral-500"}`}
-                      >
-                        {c.last_message_preview}
-                      </span>
-                      {unread ? (
-                        <span className="ml-auto size-2 shrink-0 rounded-full bg-blue-600">
-                          <span className="sr-only">Unread</span>
-                        </span>
-                      ) : null}
-                    </span>
-                    {!selected || isFb || isIgComment ? (
-                      <span className="text-xs text-neutral-400">
-                        {kindLabel}
-                        {selected ? "" : ` · to @${c.account.handle}`}
+      ) : null}
+      {leads.length > 0 ? (
+        <section aria-labelledby="sales-leads" className="flex flex-col gap-2">
+          <h2 id="sales-leads" className="text-sm font-semibold">
+            Sales leads
+          </h2>
+          <ConversationList conversations={leads} showAccount={!selected} />
+        </section>
+      ) : null}
+      {main.length > 0 ? (
+        <ConversationList conversations={main} showAccount={!selected} />
+      ) : null}
+      {spam.length > 0 ? (
+        <details key={`${platformFilter}:${selected?.id}`}>
+          <summary className="cursor-pointer rounded-md border border-neutral-200 px-4 py-2 text-sm dark:border-neutral-800">
+            Spam ({spam.length})
+          </summary>
+          <div className="mt-2">
+            <ConversationList conversations={spam} showAccount={!selected} />
+          </div>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+function ConversationList({
+  conversations,
+  showAccount,
+}: {
+  conversations: Awaited<ReturnType<typeof listConversations>>;
+  showAccount: boolean;
+}) {
+  return (
+    <ul className="divide-y divide-neutral-200 rounded-md border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+      {conversations.map((c) => {
+        const unread = isUnread(c);
+        const name = c.participant_name || `@${c.participant_handle}`;
+        const isFb = c.account.platform === "facebook";
+        const isIgComment =
+          c.account.platform === "instagram" &&
+          isInstagramComment(c.external_id);
+        const kindLabel = isFb
+          ? "Facebook comment"
+          : isIgComment
+            ? "Instagram comment"
+            : platformLabel(c.account.platform);
+        return (
+          <li key={c.id}>
+            <Link
+              href={`/inbox/${c.id}`}
+              className="flex items-start gap-3 px-4 py-3 hover:bg-neutral-50 dark:hover:bg-neutral-900"
+            >
+              <span
+                aria-hidden
+                className="mt-1 flex size-9 shrink-0 items-center justify-center rounded-full bg-neutral-200 text-sm font-medium uppercase dark:bg-neutral-800"
+              >
+                {avatarInitial(name)}
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className={`truncate ${unread ? "font-semibold" : ""}`}>
+                    {name}{" "}
+                    {!isFb ? (
+                      <span className="font-normal text-neutral-500">
+                        @{c.participant_handle}
                       </span>
                     ) : null}
                   </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
+                  {c.last_message_at ? (
+                    <time
+                      dateTime={c.last_message_at}
+                      className="shrink-0 text-xs text-neutral-500"
+                    >
+                      {formatRelativeTime(c.last_message_at)}
+                    </time>
+                  ) : null}
+                </span>
+                <span className="flex items-center gap-2">
+                  <span
+                    className={`truncate text-sm ${unread ? "text-neutral-900 dark:text-neutral-100" : "text-neutral-500"}`}
+                  >
+                    {c.last_message_preview}
+                  </span>
+                  {unread ? (
+                    <span className="ml-auto size-2 shrink-0 rounded-full bg-blue-600">
+                      <span className="sr-only">Unread</span>
+                    </span>
+                  ) : null}
+                </span>
+                <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
+                  <span className="rounded-full bg-neutral-100 px-2 py-0.5 dark:bg-neutral-800">
+                    {c.category ? categoryLabels[c.category] : "Unsorted"}
+                  </span>
+                  {showAccount || isFb || isIgComment ? (
+                    <span>
+                      {kindLabel}
+                      {showAccount ? ` · to @${c.account.handle}` : ""}
+                    </span>
+                  ) : null}
+                </span>
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
