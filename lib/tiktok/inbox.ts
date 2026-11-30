@@ -129,7 +129,11 @@ export async function importComments(
             stored.push(await storeComment(account, data.id, comment));
         }
       } catch (failure) {
-        if (signal?.aborted || failure instanceof SocialRateLimitError)
+        if (
+          signal?.aborted ||
+          failure instanceof SocialRateLimitError ||
+          failure instanceof SocialReconnectError
+        )
           throw failure;
         partial = true;
       } finally {

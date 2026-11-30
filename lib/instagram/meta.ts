@@ -272,7 +272,10 @@ export function instagram(
           }),
           messageSchema,
           signal,
-        ).catch(() => null);
+        ).catch((error) => {
+          if (error instanceof SocialRateLimitError) throw error;
+          return null;
+        });
         if (message) messages.push(message);
       }
       return messages;
