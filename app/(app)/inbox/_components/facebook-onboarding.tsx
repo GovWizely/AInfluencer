@@ -5,8 +5,8 @@ import { connectFacebook } from "../facebook-connect";
 
 const messages = {
   connected:
-    "Facebook Page is connected. Your latest comments are in your inbox.",
-  refreshed: "Your Facebook Page comments are up to date.",
+    "Facebook Page is connected. Comments from recent posts are in your inbox.",
+  refreshed: "We checked recent Facebook posts for new comments.",
   importFailed:
     "We couldn't load your Facebook Page comments right now. Try checking for new comments again.",
   reconnect: "Connect your Facebook Page again to see new comments.",

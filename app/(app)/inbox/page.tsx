@@ -247,7 +247,7 @@ async function Inbox({
         <form key={a.id} action={refreshFacebookComments}>
           <input type="hidden" name="account" value={a.id} />
           <button type="submit" className="text-sm font-medium underline">
-            Check for new Facebook comments for @{a.handle}
+            Check recent Facebook posts for new comments on @{a.handle}
           </button>
         </form>
       ))}
