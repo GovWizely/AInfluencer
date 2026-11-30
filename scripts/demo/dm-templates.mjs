@@ -41,6 +41,9 @@ export const SPAM_NAMES = [
   ["free_followers_now", "Followers ✨"],
 ];
 
+export const MENTORING_LEAD =
+  "Quick question: can I pay for mentoring or code reviews?";
+
 export const TEMPLATES = {
   fan: [
     ["Your {topic} posts are honestly the reason I started coding 🙌"],
@@ -67,7 +70,7 @@ export const TEMPLATES = {
       "Thanks! Any project idea?",
     ],
     ["What laptop do you use? Thinking about upgrading"],
-    ["Quick question: do you do mentoring or code reviews?"],
+    [MENTORING_LEAD],
     ["Where do you find ideas for your posts? I want to start sharing too"],
   ],
   collab: [

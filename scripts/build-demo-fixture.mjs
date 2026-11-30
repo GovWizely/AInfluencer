@@ -18,6 +18,7 @@ import {
   BRAND_NAMES,
   FAN_NAMES,
   LONG_THREAD,
+  MENTORING_LEAD,
   SPAM_NAMES,
   TEMPLATES,
 } from "./demo/dm-templates.mjs";
@@ -132,7 +133,14 @@ const accounts = CREATORS.map((creator, index) => {
       key: `thread-${i + 1}`,
       participant_handle: handle,
       participant_name: name,
-      expected_category: category,
+      expected_category:
+        category === "spam"
+          ? "spam"
+          : category === "brand_deal" || lines[0] === MENTORING_LEAD
+            ? "sales_lead"
+            : lines === LONG_THREAD
+              ? "follow_up"
+              : "low_priority",
       read: messages.at(-1).direction === "outbound" || random() < 0.35,
       messages,
     });

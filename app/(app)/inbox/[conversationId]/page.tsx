@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth/session";
+import { categoryLabels } from "@/lib/inbox/categories.mjs";
 import { formatRelativeTime, isUnread } from "@/lib/inbox/format";
 import { getConversation } from "@/lib/inbox/queries";
 import {
@@ -13,8 +14,9 @@ import {
   replyWindowOpen,
 } from "@/lib/instagram/replies";
 
-import { sendReply } from "../actions";
+import { moveConversation, sendReply } from "../actions";
 import { MarkRead } from "../_components/mark-read";
+import { MoveConversationForm } from "../_components/move-conversation-form";
 import { ReplyForm } from "../_components/reply-form";
 
 export const metadata = { title: "Conversation · AInfluencer" };
@@ -65,6 +67,27 @@ async function Conversation({
           @{conversation.participant_handle} · to @{conversation.account.handle}
         </p>
       </header>
+
+      <section
+        aria-label="Inbox category"
+        className="flex flex-col gap-2 rounded-md border border-neutral-200 p-3 dark:border-neutral-800"
+      >
+        <p className="text-sm font-medium">
+          {conversation.category
+            ? categoryLabels[conversation.category]
+            : "Not sorted yet"}
+        </p>
+        {conversation.triage_reason ? (
+          <p className="text-sm text-neutral-500">
+            {conversation.triage_reason}
+          </p>
+        ) : null}
+        <MoveConversationForm
+          key={conversation.category}
+          action={moveConversation.bind(null, conversation.id)}
+          category={conversation.category}
+        />
+      </section>
 
       <ol className="flex flex-col gap-3" aria-label="Messages">
         {conversation.messages.map((m) => {

@@ -2,6 +2,8 @@ import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 
+import type { InboxCategory } from "./categories.mjs";
+
 // All reads go through the signed-in user's client, so RLS limits results
 // to accounts they own.
 
@@ -15,23 +17,58 @@ export async function listAccounts() {
   return data;
 }
 
-export async function listConversations(
-  accountId?: string,
-  platform?: "instagram",
-) {
+export async function listConversations({
+  accountId,
+  platform,
+  category,
+}: {
+  accountId?: string;
+  platform?: "instagram";
+  category?: InboxCategory | "unsorted";
+} = {}) {
   const supabase = await createClient();
-  let query = supabase
-    .from("conversations")
-    .select(
-      "id, participant_handle, participant_name, last_message_at, last_inbound_at, last_message_preview, read_at, account:social_accounts!inner(id, handle, platform)",
-    )
-    .order("last_message_at", { ascending: false, nullsFirst: false })
-    .limit(200);
-  if (accountId) query = query.eq("account_id", accountId);
-  if (platform) query = query.eq("account.platform", platform);
-  const { data, error } = await query;
-  if (error) throw new Error(`Failed to load conversations: ${error.message}`);
-  return data;
+
+  async function fetchConversations(
+    filter: InboxCategory | "unsorted" | "categorized",
+  ) {
+    let query = supabase
+      .from("conversations")
+      .select(
+        "id, participant_handle, participant_name, last_message_at, last_inbound_at, last_message_preview, read_at, category, account:social_accounts!inner(id, handle, platform)",
+      )
+      .order("triage_rank")
+      .order("last_message_at", { ascending: false, nullsFirst: false })
+      .order("id")
+      .limit(200);
+    if (accountId) query = query.eq("account_id", accountId);
+    if (platform) query = query.eq("account.platform", platform);
+    if (filter === "unsorted") query = query.is("category", null);
+    else if (filter === "categorized")
+      query = query.not("category", "is", null);
+    else query = query.eq("category", filter);
+    const { data, error } = await query;
+    if (error)
+      throw new Error(`Failed to load conversations: ${error.message}`);
+    return data;
+  }
+
+  if (category) return fetchConversations(category);
+
+  const [categorized, unsorted] = await Promise.all([
+    fetchConversations("categorized"),
+    fetchConversations("unsorted"),
+  ]);
+  const categorizedIds = new Set(categorized.map(({ id }) => id));
+  const uncategorized = unsorted.filter(({ id }) => !categorizedIds.has(id));
+  const firstSpam = categorized.findIndex(
+    (thread) => thread.category === "spam",
+  );
+  if (firstSpam === -1) return [...categorized, ...uncategorized];
+  return [
+    ...categorized.slice(0, firstSpam),
+    ...uncategorized,
+    ...categorized.slice(firstSpam),
+  ];
 }
 
 export async function getConversation(id: string) {
@@ -39,7 +76,7 @@ export async function getConversation(id: string) {
   const { data, error } = await supabase
     .from("conversations")
     .select(
-      "id, participant_handle, participant_name, last_inbound_at, read_at, account:social_accounts!inner(id, handle, display_name, external_id), messages(id, direction, sent_by, body, sent_at)",
+      "id, participant_handle, participant_name, last_inbound_at, read_at, category, triage_reason, account:social_accounts!inner(id, handle, display_name, external_id), messages(id, direction, sent_by, body, sent_at)",
     )
     .eq("id", id)
     .order("sent_at", { referencedTable: "messages", ascending: false })

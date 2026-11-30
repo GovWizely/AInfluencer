@@ -179,7 +179,7 @@
           "key": "thread-1",
           "participant_handle": "mika_tech",
           "participant_name": "Mika 🌸",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -194,7 +194,7 @@
           "key": "thread-2",
           "participant_handle": "leo.learns",
           "participant_name": "Leo Martins",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -221,7 +221,7 @@
           "key": "thread-3",
           "participant_handle": "ana.pixel",
           "participant_name": "Ana Souza",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -248,7 +248,7 @@
           "key": "thread-4",
           "participant_handle": "chris_ships",
           "participant_name": "Chris O.",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -275,7 +275,7 @@
           "key": "thread-5",
           "participant_handle": "brightlamp.studio",
           "participant_name": "BrightLamp",
-          "expected_category": "brand_deal",
+          "expected_category": "sales_lead",
           "read": true,
           "messages": [
             {
@@ -302,7 +302,7 @@
           "key": "thread-6",
           "participant_handle": "tomasz.k",
           "participant_name": "Tomasz Kowalski",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -317,7 +317,7 @@
           "key": "thread-7",
           "participant_handle": "yuki.dev",
           "participant_name": "ゆき Yuki",
-          "expected_category": "collab",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -347,7 +347,7 @@
           "key": "thread-9",
           "participant_handle": "felix.bytes",
           "participant_name": "Felix",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -362,13 +362,13 @@
           "key": "thread-10",
           "participant_handle": "hana_ux",
           "participant_name": "Hana Park",
-          "expected_category": "question",
+          "expected_category": "sales_lead",
           "read": false,
           "messages": [
             {
               "key": "m1",
               "direction": "inbound",
-              "body": "Quick question: do you do mentoring or code reviews?",
+              "body": "Quick question: can I pay for mentoring or code reviews?",
               "minutes_ago": 6151
             }
           ]
@@ -377,7 +377,7 @@
           "key": "thread-11",
           "participant_handle": "omar.stack",
           "participant_name": "Omar Haddad",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -392,7 +392,7 @@
           "key": "thread-12",
           "participant_handle": "zoe.terminal",
           "participant_name": "Zoë Müller",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -407,7 +407,7 @@
           "key": "thread-13",
           "participant_handle": "raj.ml",
           "participant_name": "Raj Patel",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -434,7 +434,7 @@
           "key": "thread-14",
           "participant_handle": "bea.frontend",
           "participant_name": "Bea",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -461,7 +461,7 @@
           "key": "thread-15",
           "participant_handle": "brightlamp.studio",
           "participant_name": "BrightLamp",
-          "expected_category": "brand_deal",
+          "expected_category": "sales_lead",
           "read": true,
           "messages": [
             {
@@ -476,7 +476,7 @@
           "key": "thread-16",
           "participant_handle": "lena_qa",
           "participant_name": "Lena Ivanova",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -491,7 +491,7 @@
           "key": "thread-17",
           "participant_handle": "max.rustacean",
           "participant_name": "Max 🦀",
-          "expected_category": "collab",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -521,7 +521,7 @@
           "key": "thread-19",
           "participant_handle": "theo.ops",
           "participant_name": "Theo Laurent",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -536,7 +536,7 @@
           "key": "thread-20",
           "participant_handle": "sam.codes",
           "participant_name": "Sam Rivera",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -646,7 +646,7 @@
           "key": "thread-1",
           "participant_handle": "chris_ships",
           "participant_name": "Chris O.",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -661,7 +661,7 @@
           "key": "thread-2",
           "participant_handle": "noor.js",
           "participant_name": "Noor",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -676,7 +676,7 @@
           "key": "thread-3",
           "participant_handle": "tomasz.k",
           "participant_name": "Tomasz Kowalski",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -691,7 +691,7 @@
           "key": "thread-4",
           "participant_handle": "yuki.dev",
           "participant_name": "ゆき Yuki",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -706,7 +706,7 @@
           "key": "thread-5",
           "participant_handle": "brightlamp.studio",
           "participant_name": "BrightLamp",
-          "expected_category": "brand_deal",
+          "expected_category": "sales_lead",
           "read": false,
           "messages": [
             {
@@ -721,7 +721,7 @@
           "key": "thread-6",
           "participant_handle": "felix.bytes",
           "participant_name": "Felix",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -736,7 +736,7 @@
           "key": "thread-7",
           "participant_handle": "hana_ux",
           "participant_name": "Hana Park",
-          "expected_category": "collab",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -766,7 +766,7 @@
           "key": "thread-9",
           "participant_handle": "zoe.terminal",
           "participant_name": "Zoë Müller",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -781,7 +781,7 @@
           "key": "thread-10",
           "participant_handle": "raj.ml",
           "participant_name": "Raj Patel",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -796,7 +796,7 @@
           "key": "thread-11",
           "participant_handle": "bea.frontend",
           "participant_name": "Bea",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -811,7 +811,7 @@
           "key": "thread-12",
           "participant_handle": "kofi.cloud",
           "participant_name": "Kofi Mensah",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -826,7 +826,7 @@
           "key": "thread-13",
           "participant_handle": "lena_qa",
           "participant_name": "Lena Ivanova",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -853,7 +853,7 @@
           "key": "thread-14",
           "participant_handle": "max.rustacean",
           "participant_name": "Max 🦀",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -868,7 +868,7 @@
           "key": "thread-15",
           "participant_handle": "brightlamp.studio",
           "participant_name": "BrightLamp",
-          "expected_category": "brand_deal",
+          "expected_category": "sales_lead",
           "read": true,
           "messages": [
             {
@@ -895,7 +895,7 @@
           "key": "thread-16",
           "participant_handle": "theo.ops",
           "participant_name": "Theo Laurent",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -910,7 +910,7 @@
           "key": "thread-17",
           "participant_handle": "sam.codes",
           "participant_name": "Sam Rivera",
-          "expected_category": "collab",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -940,7 +940,7 @@
           "key": "thread-19",
           "participant_handle": "jordan.dev",
           "participant_name": "Jordan Lee",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -955,13 +955,13 @@
           "key": "thread-20",
           "participant_handle": "mika_tech",
           "participant_name": "Mika 🌸",
-          "expected_category": "question",
+          "expected_category": "sales_lead",
           "read": false,
           "messages": [
             {
               "key": "m1",
               "direction": "inbound",
-              "body": "Quick question: do you do mentoring or code reviews?",
+              "body": "Quick question: can I pay for mentoring or code reviews?",
               "minutes_ago": 12523
             }
           ]
@@ -1058,7 +1058,7 @@
           "key": "thread-1",
           "participant_handle": "yuki.dev",
           "participant_name": "ゆき Yuki",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1085,7 +1085,7 @@
           "key": "thread-2",
           "participant_handle": "dee_designs",
           "participant_name": "Dee Okafor",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1100,13 +1100,13 @@
           "key": "thread-3",
           "participant_handle": "felix.bytes",
           "participant_name": "Felix",
-          "expected_category": "question",
+          "expected_category": "sales_lead",
           "read": false,
           "messages": [
             {
               "key": "m1",
               "direction": "inbound",
-              "body": "Quick question: do you do mentoring or code reviews?",
+              "body": "Quick question: can I pay for mentoring or code reviews?",
               "minutes_ago": 1584
             }
           ]
@@ -1115,7 +1115,7 @@
           "key": "thread-4",
           "participant_handle": "hana_ux",
           "participant_name": "Hana Park",
-          "expected_category": "fan",
+          "expected_category": "follow_up",
           "read": true,
           "messages": [
             {
@@ -1196,7 +1196,7 @@
           "key": "thread-5",
           "participant_handle": "brightlamp.studio",
           "participant_name": "BrightLamp",
-          "expected_category": "brand_deal",
+          "expected_category": "sales_lead",
           "read": false,
           "messages": [
             {
@@ -1211,7 +1211,7 @@
           "key": "thread-6",
           "participant_handle": "zoe.terminal",
           "participant_name": "Zoë Müller",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1226,7 +1226,7 @@
           "key": "thread-7",
           "participant_handle": "raj.ml",
           "participant_name": "Raj Patel",
-          "expected_category": "collab",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1256,7 +1256,7 @@
           "key": "thread-9",
           "participant_handle": "kofi.cloud",
           "participant_name": "Kofi Mensah",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1271,7 +1271,7 @@
           "key": "thread-10",
           "participant_handle": "lena_qa",
           "participant_name": "Lena Ivanova",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1298,7 +1298,7 @@
           "key": "thread-11",
           "participant_handle": "max.rustacean",
           "participant_name": "Max 🦀",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1313,7 +1313,7 @@
           "key": "thread-12",
           "participant_handle": "ivy.data",
           "participant_name": "Ivy Chen",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1328,7 +1328,7 @@
           "key": "thread-13",
           "participant_handle": "theo.ops",
           "participant_name": "Theo Laurent",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -1343,7 +1343,7 @@
           "key": "thread-14",
           "participant_handle": "sam.codes",
           "participant_name": "Sam Rivera",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -1370,7 +1370,7 @@
           "key": "thread-15",
           "participant_handle": "brightlamp.studio",
           "participant_name": "BrightLamp",
-          "expected_category": "brand_deal",
+          "expected_category": "sales_lead",
           "read": false,
           "messages": [
             {
@@ -1385,7 +1385,7 @@
           "key": "thread-16",
           "participant_handle": "jordan.dev",
           "participant_name": "Jordan Lee",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1400,7 +1400,7 @@
           "key": "thread-17",
           "participant_handle": "mika_tech",
           "participant_name": "Mika 🌸",
-          "expected_category": "collab",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1430,7 +1430,7 @@
           "key": "thread-19",
           "participant_handle": "ana.pixel",
           "participant_name": "Ana Souza",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1445,7 +1445,7 @@
           "key": "thread-20",
           "participant_handle": "chris_ships",
           "participant_name": "Chris O.",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1460,7 +1460,7 @@
           "key": "thread-21",
           "participant_handle": "noor.js",
           "participant_name": "Noor",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -1487,7 +1487,7 @@
           "key": "thread-22",
           "participant_handle": "tomasz.k",
           "participant_name": "Tomasz Kowalski",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1597,7 +1597,7 @@
           "key": "thread-1",
           "participant_handle": "hana_ux",
           "participant_name": "Hana Park",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1612,7 +1612,7 @@
           "key": "thread-2",
           "participant_handle": "omar.stack",
           "participant_name": "Omar Haddad",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1627,7 +1627,7 @@
           "key": "thread-3",
           "participant_handle": "zoe.terminal",
           "participant_name": "Zoë Müller",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1642,7 +1642,7 @@
           "key": "thread-4",
           "participant_handle": "raj.ml",
           "participant_name": "Raj Patel",
-          "expected_category": "fan",
+          "expected_category": "follow_up",
           "read": true,
           "messages": [
             {
@@ -1723,7 +1723,7 @@
           "key": "thread-5",
           "participant_handle": "brightlamp.studio",
           "participant_name": "BrightLamp",
-          "expected_category": "brand_deal",
+          "expected_category": "sales_lead",
           "read": false,
           "messages": [
             {
@@ -1750,7 +1750,7 @@
           "key": "thread-6",
           "participant_handle": "kofi.cloud",
           "participant_name": "Kofi Mensah",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1765,7 +1765,7 @@
           "key": "thread-7",
           "participant_handle": "lena_qa",
           "participant_name": "Lena Ivanova",
-          "expected_category": "collab",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1795,7 +1795,7 @@
           "key": "thread-9",
           "participant_handle": "ivy.data",
           "participant_name": "Ivy Chen",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -1816,7 +1816,7 @@
           "key": "thread-10",
           "participant_handle": "theo.ops",
           "participant_name": "Theo Laurent",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -1831,7 +1831,7 @@
           "key": "thread-11",
           "participant_handle": "sam.codes",
           "participant_name": "Sam Rivera",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1846,7 +1846,7 @@
           "key": "thread-12",
           "participant_handle": "priya_builds",
           "participant_name": "Priya N.",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -1861,7 +1861,7 @@
           "key": "thread-13",
           "participant_handle": "jordan.dev",
           "participant_name": "Jordan Lee",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1876,7 +1876,7 @@
           "key": "thread-14",
           "participant_handle": "mika_tech",
           "participant_name": "Mika 🌸",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -1903,7 +1903,7 @@
           "key": "thread-15",
           "participant_handle": "brightlamp.studio",
           "participant_name": "BrightLamp",
-          "expected_category": "brand_deal",
+          "expected_category": "sales_lead",
           "read": true,
           "messages": [
             {
@@ -1930,7 +1930,7 @@
           "key": "thread-16",
           "participant_handle": "ana.pixel",
           "participant_name": "Ana Souza",
-          "expected_category": "question",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1945,7 +1945,7 @@
           "key": "thread-17",
           "participant_handle": "chris_ships",
           "participant_name": "Chris O.",
-          "expected_category": "collab",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -1975,7 +1975,7 @@
           "key": "thread-19",
           "participant_handle": "tomasz.k",
           "participant_name": "Tomasz Kowalski",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -1990,13 +1990,13 @@
           "key": "thread-20",
           "participant_handle": "yuki.dev",
           "participant_name": "ゆき Yuki",
-          "expected_category": "question",
+          "expected_category": "sales_lead",
           "read": true,
           "messages": [
             {
               "key": "m1",
               "direction": "inbound",
-              "body": "Quick question: do you do mentoring or code reviews?",
+              "body": "Quick question: can I pay for mentoring or code reviews?",
               "minutes_ago": 12353
             }
           ]
@@ -2005,7 +2005,7 @@
           "key": "thread-21",
           "participant_handle": "dee_designs",
           "participant_name": "Dee Okafor",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": false,
           "messages": [
             {
@@ -2020,7 +2020,7 @@
           "key": "thread-22",
           "participant_handle": "felix.bytes",
           "participant_name": "Felix",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
@@ -2035,13 +2035,13 @@
           "key": "thread-23",
           "participant_handle": "hana_ux",
           "participant_name": "Hana Park",
-          "expected_category": "question",
+          "expected_category": "sales_lead",
           "read": false,
           "messages": [
             {
               "key": "m1",
               "direction": "inbound",
-              "body": "Quick question: do you do mentoring or code reviews?",
+              "body": "Quick question: can I pay for mentoring or code reviews?",
               "minutes_ago": 14353
             }
           ]
@@ -2050,7 +2050,7 @@
           "key": "thread-24",
           "participant_handle": "omar.stack",
           "participant_name": "Omar Haddad",
-          "expected_category": "fan",
+          "expected_category": "low_priority",
           "read": true,
           "messages": [
             {
