@@ -50,8 +50,15 @@ async function Inbox({
   searchParams,
 }: Pick<PageProps<"/inbox">, "searchParams">) {
   await requireUser();
-  const { account, category, platform, instagram, handle, youtube, youtubeHandle } =
-    await searchParams;
+  const {
+    account,
+    category,
+    platform,
+    instagram,
+    handle,
+    youtube,
+    youtubeHandle,
+  } = await searchParams;
   const platformFilter =
     platform === "instagram" || platform === "youtube" ? platform : undefined;
   const categoryFilter =
@@ -141,7 +148,8 @@ async function Inbox({
             key={platform}
             href={filterHref({
               platform,
-              account: selected?.platform === platform ? selected.id : undefined,
+              account:
+                selected?.platform === platform ? selected.id : undefined,
             })}
             active={platformFilter === platform}
             label={platforms[platform]}

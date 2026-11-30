@@ -1,6 +1,7 @@
 import { afterAll, expect, it, vi } from "vitest";
 
 import { listAccounts, listConversations } from "@/lib/inbox/queries";
+import { triageConversation } from "@/lib/inbox/triage.mjs";
 import {
   readAccountCredentials,
   saveAccountCredentials,
@@ -13,6 +14,7 @@ import { admin, createUser, deleteUser, uniqueEmail } from "./helpers";
 
 const createClient = vi.hoisted(() => vi.fn());
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/inbox/triage-config.mjs", () => ({ triageConfig: () => ({}) }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => admin }));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 
@@ -82,6 +84,47 @@ it("updates stored YouTube comment text only from a newer source version", async
   expect(Date.parse(data.messages[0].sent_at)).toBe(Date.parse(publishedAt));
 });
 
+it("reclassifies an imported YouTube thread when a viewer edits a comment", async () => {
+  const account = await commentAccount();
+  const original = {
+    id: "top",
+    snippet: {
+      textOriginal: "Thanks for the video!",
+      publishedAt: "2026-11-25T12:00:00Z",
+    },
+  };
+  const category = async () => {
+    const { data } = await admin
+      .from("conversations")
+      .select("category, triage_pending")
+      .eq("account_id", account.id)
+      .single()
+      .throwOnError();
+    return data;
+  };
+  await importYouTubeComments(account, commentApi(original));
+  expect(await category()).toEqual({
+    category: "low_priority",
+    triage_pending: false,
+  });
+
+  await importYouTubeComments(
+    account,
+    commentApi({
+      ...original,
+      snippet: {
+        ...original.snippet,
+        textOriginal: "Could we discuss a paid partnership?",
+        updatedAt: "2026-11-25T13:00:00Z",
+      },
+    }),
+  );
+  expect(await category()).toEqual({
+    category: "sales_lead",
+    triage_pending: false,
+  });
+});
+
 it("makes a late-arriving YouTube reply unread without marking edits or duplicates unread", async () => {
   const account = await commentAccount();
   const readAt = "2026-11-25T14:00:00Z";
@@ -142,7 +185,7 @@ it("makes a late-arriving YouTube reply unread without marking edits or duplicat
 
 it("seeds sample comments once, scopes them to the creator, and filters them in the unified inbox", async () => {
   const owner = await newUser("youtube-sample");
-  await admin
+  const { data: instagram } = await admin
     .from("social_accounts")
     .insert({
       owner_id: owner.user.id,
@@ -150,7 +193,29 @@ it("seeds sample comments once, scopes them to the creator, and filters them in 
       external_id: owner.user.id,
       handle: "ig",
     })
+    .select("id")
+    .single()
     .throwOnError();
+  const { data: dm } = await admin
+    .from("conversations")
+    .insert({
+      account_id: instagram.id,
+      external_id: "instagram-dm",
+      participant_handle: "viewer",
+    })
+    .select("id")
+    .single()
+    .throwOnError();
+  await admin
+    .from("messages")
+    .insert({
+      conversation_id: dm.id,
+      body: "Thanks for the post!",
+      direction: "inbound",
+      sent_by: "fan",
+    })
+    .throwOnError();
+  await triageConversation(admin, dm.id);
 
   const accountId = await seedYouTubeSample(owner.user.id, "video.studio");
   expect(await seedYouTubeSample(owner.user.id, "video.studio")).toBe(
@@ -161,7 +226,12 @@ it("seeds sample comments once, scopes them to the creator, and filters them in 
   expect((await listAccounts()).map(({ platform }) => platform).sort()).toEqual(
     ["instagram", "youtube", "youtube"],
   );
-  const comments = await listConversations(accountId, "youtube");
+  const filters = {
+    accountId,
+    platform: "youtube",
+    category: "low_priority",
+  } as const;
+  const comments = await listConversations(filters);
   expect(comments).toHaveLength(3);
   expect(
     comments.every(
@@ -169,8 +239,17 @@ it("seeds sample comments once, scopes them to the creator, and filters them in 
         account.id === accountId && account.platform === "youtube",
     ),
   ).toBe(true);
-  expect(await listConversations(undefined, "youtube")).toHaveLength(6);
-  expect(await listConversations(secondAccount, "instagram")).toEqual([]);
+  expect(await listConversations({ platform: "youtube" })).toHaveLength(6);
+  expect(
+    await listConversations({
+      accountId: secondAccount,
+      platform: "instagram",
+    }),
+  ).toEqual([]);
+  const lowPriority = await listConversations({ category: "low_priority" });
+  expect(lowPriority).toHaveLength(7);
+  expect(lowPriority.some(({ id }) => id === dm.id)).toBe(true);
+  expect(await listConversations({ ...filters, category: "spam" })).toEqual([]);
   expect(comments[0].last_message_preview).toContain("lighting tip");
   const { error } = await owner.client.from("messages").insert({
     conversation_id: comments[0].id,
@@ -182,7 +261,7 @@ it("seeds sample comments once, scopes them to the creator, and filters them in 
 
   const stranger = await newUser("youtube-stranger");
   createClient.mockResolvedValue(stranger.client);
-  expect(await listConversations(accountId, "youtube")).toEqual([]);
+  expect(await listConversations(filters)).toEqual([]);
 });
 
 it("keeps credentials server-only and rejects reconnects from a different creator", async () => {

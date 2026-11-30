@@ -1,5 +1,7 @@
 import "server-only";
 
+import { triageConfig } from "@/lib/inbox/triage-config.mjs";
+import { triageConversation } from "@/lib/inbox/triage.mjs";
 import {
   readAccountCredentials,
   saveAccountCredentials,
@@ -23,6 +25,8 @@ type Thread = {
   participant_name: string;
   comments: CommentRow[];
 };
+
+const triageConcurrency = 5;
 
 export function commentRow(
   comment: YouTubeComment,
@@ -61,7 +65,11 @@ export async function storeYouTubeComments(
   if (error) throw error;
 }
 
-async function storeThreads(accountId: string, threads: Thread[]) {
+async function storeThreads(
+  accountId: string,
+  threads: Thread[],
+  config?: ReturnType<typeof triageConfig>,
+) {
   if (!threads.length) return;
   const admin = createAdminClient();
   const { data, error } = await admin
@@ -89,6 +97,18 @@ async function storeThreads(accountId: string, threads: Thread[]) {
     ),
   });
   if (stored.error) throw stored.error;
+
+  for (let i = 0; i < data.length; i += triageConcurrency) {
+    await Promise.all(
+      data.slice(i, i + triageConcurrency).map(async ({ id }) => {
+        try {
+          await triageConversation(admin, id, config);
+        } catch {
+          console.error("YouTube conversation could not be sorted");
+        }
+      }),
+    );
+  }
 }
 
 export async function importYouTubeComments(
@@ -111,6 +131,7 @@ export async function importYouTubeComments(
         ),
       };
     }),
+    triageConfig(),
   );
 }
 

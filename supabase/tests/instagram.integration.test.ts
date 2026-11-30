@@ -24,9 +24,9 @@ vi.mock("@/lib/env", async () => {
       NEXT_PUBLIC_SUPABASE_URL: supabaseUrl,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publishableKey,
     },
-    triageConfig: () => ({}),
   };
 });
+vi.mock("@/lib/inbox/triage-config.mjs", () => ({ triageConfig: () => ({}) }));
 vi.mock("@/lib/auth/session", () => ({ requireUser }));
 vi.mock("next/navigation", () => ({
   redirect: (path: string): never => {
