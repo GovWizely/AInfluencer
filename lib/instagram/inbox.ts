@@ -1,6 +1,6 @@
 import "server-only";
 
-import { triageConfig } from "@/lib/env";
+import { triageConfig } from "@/lib/inbox/triage-config.mjs";
 import { triageConversation } from "@/lib/inbox/triage.mjs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TablesInsert } from "@/lib/supabase/database.types";
@@ -34,8 +34,10 @@ async function threadId(
   accountId: string,
   externalId: string,
   participant: Participant,
+  comment?: { postId?: string },
 ) {
   const admin = createAdminClient();
+  const metadata = comment ? { kind: "comment", post_id: comment.postId } : {};
   const { data, error } = await admin
     .from("conversations")
     .upsert(
@@ -44,6 +46,7 @@ async function threadId(
         external_id: externalId,
         participant_external_id: participant.id ?? null,
         participant_handle: participant.username || "Instagram user",
+        ...metadata,
       },
       { onConflict: "account_id,external_id", ignoreDuplicates: true },
     )
@@ -61,7 +64,7 @@ async function threadId(
   if (participant.username) {
     const { error } = await admin
       .from("conversations")
-      .update({ participant_handle: participant.username })
+      .update({ participant_handle: participant.username, ...metadata })
       .eq("id", result.data.id);
     if (error) throw error;
   }
@@ -254,7 +257,11 @@ function isCreatorComment(
   return false;
 }
 
-async function storeCommentThread(account: Account, comment: InstagramComment) {
+async function storeCommentThread(
+  account: Account,
+  postId: string,
+  comment: InstagramComment,
+) {
   const authorHandle =
     comment.username?.trim() ||
     comment.from?.username?.trim() ||
@@ -263,6 +270,7 @@ async function storeCommentThread(account: Account, comment: InstagramComment) {
     account.id,
     instagramCommentExternalId(comment.id),
     { id: comment.from?.id, username: authorHandle },
+    { postId },
   );
   const items = [comment, ...(comment.replies?.data ?? [])];
   await storeMessages(
@@ -279,6 +287,7 @@ async function storeCommentThread(account: Account, comment: InstagramComment) {
       };
     }),
   );
+  return conversationId;
 }
 
 export async function importInstagramComments(
@@ -288,25 +297,34 @@ export async function importInstagramComments(
   const admin = createAdminClient();
   let partial = false;
   for await (const post of api.media()) {
-    const { error } = await admin.from("posts").upsert(
-      {
-        account_id: account.id,
-        external_id: post.id,
-        caption: post.caption ?? "",
-        posted_at: new Date(post.timestamp).toISOString(),
-        like_count: post.like_count ?? 0,
-        comment_count: post.comments_count ?? 0,
-      },
-      { onConflict: "account_id,external_id" },
-    );
+    const { data, error } = await admin
+      .from("posts")
+      .upsert(
+        {
+          account_id: account.id,
+          external_id: post.id,
+          caption: post.caption ?? "",
+          posted_at: new Date(post.timestamp).toISOString(),
+          like_count: post.like_count ?? 0,
+          comment_count: post.comments_count ?? 0,
+        },
+        { onConflict: "account_id,external_id" },
+      )
+      .select("id")
+      .single();
     if (error) throw error;
     const comments = await api.comments(post.id).catch((err) => {
       if (isInstagramPermissionError(err)) throw err;
       partial = true;
       return [];
     });
-    for (const comment of comments) {
-      await storeCommentThread(account, comment);
+    const stored: string[] = [];
+    try {
+      for (const comment of comments) {
+        stored.push(await storeCommentThread(account, data.id, comment));
+      }
+    } finally {
+      if (stored.length) await triageInstagramThreads(stored);
     }
   }
   if (partial) throw new Error("Some Instagram comments could not be loaded");
@@ -317,6 +335,7 @@ export async function storeIncomingComment(
   comment: {
     id: string;
     parentId?: string;
+    mediaId?: string;
     text?: string;
     authorId?: string;
     authorUsername?: string;
@@ -332,12 +351,28 @@ export async function storeIncomingComment(
     .eq("external_id", externalId)
     .maybeSingle();
   if (existing.error) throw existing.error;
+  let postId: string | undefined;
+  if (!existing.data && comment.mediaId) {
+    const post = await admin
+      .from("posts")
+      .select("id")
+      .eq("account_id", account.id)
+      .eq("external_id", comment.mediaId)
+      .maybeSingle();
+    if (post.error) throw post.error;
+    postId = post.data?.id;
+  }
   const conversationId =
     existing.data?.id ??
-    (await threadId(account.id, externalId, {
-      id: comment.authorId,
-      username: comment.authorUsername?.trim() || "Instagram user",
-    }));
+    (await threadId(
+      account.id,
+      externalId,
+      {
+        id: comment.authorId,
+        username: comment.authorUsername?.trim() || "Instagram user",
+      },
+      { postId },
+    ));
   const outbound = isCreatorComment(
     account,
     comment.authorId,
@@ -352,4 +387,5 @@ export async function storeIncomingComment(
       sent_at: comment.sentAt,
     },
   ]);
+  return outbound ? null : conversationId;
 }

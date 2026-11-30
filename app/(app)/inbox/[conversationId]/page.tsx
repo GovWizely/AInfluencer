@@ -5,12 +5,15 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth/session";
 import { categoryLabels } from "@/lib/inbox/categories.mjs";
-import { formatRelativeTime, isUnread } from "@/lib/inbox/format";
+import {
+  formatRelativeTime,
+  isUnread,
+  platformLabels,
+} from "@/lib/inbox/format";
 import { getConversation } from "@/lib/inbox/queries";
 import {
   closedWindowMessage,
   isDemoAccount,
-  isInstagramComment,
   replyWindowMs,
   replyWindowOpen,
 } from "@/lib/instagram/replies";
@@ -52,19 +55,13 @@ async function Conversation({
   const name =
     conversation.participant_name || `@${conversation.participant_handle}`;
   const demo = isDemoAccount(conversation.account.external_id);
-  const facebook = conversation.account.platform === "facebook";
-  const instagramComment =
-    conversation.account.platform === "instagram" &&
-    isInstagramComment(conversation.external_id);
-  const comment = facebook || instagramComment;
+  const { platform: accountPlatform } = conversation.account;
+  const youtube = accountPlatform === "youtube";
+  const comment = conversation.kind === "comment";
+  const platform = platformLabels[accountPlatform] ?? "Instagram";
   const replyUntil =
     !demo && !comment && conversation.last_inbound_at
       ? Date.parse(conversation.last_inbound_at) + replyWindowMs
-      : undefined;
-  const deliveryNote = facebook
-    ? "Your reply will be posted publicly on Facebook."
-    : instagramComment
-      ? "Your reply will be posted publicly on Instagram."
       : undefined;
 
   return (
@@ -75,13 +72,22 @@ async function Conversation({
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold">{name}</h1>
         <p className="text-sm text-neutral-500">
-          {facebook
-            ? "Facebook comment"
-            : instagramComment
-              ? `Instagram comment · @${conversation.participant_handle}`
-              : `@${conversation.participant_handle}`}{" "}
+          {comment
+            ? `${platform} comment`
+            : `@${conversation.participant_handle}`}{" "}
           · to @{conversation.account.handle}
         </p>
+        {comment ? (
+          <p className="text-sm text-neutral-500">
+            Comment on your{" "}
+            {accountPlatform === "youtube" || accountPlatform === "tiktok"
+              ? "video"
+              : "post"}
+            {conversation.post?.caption
+              ? `: “${conversation.post.caption}”`
+              : ""}
+          </p>
+        ) : null}
       </header>
 
       <section
@@ -126,7 +132,7 @@ async function Conversation({
                 {m.body}
               </p>
               <span className="text-xs text-neutral-500">
-                {outbound ? "You" : name} ·{" "}
+                {outbound ? "You" : youtube ? "Viewer" : name} ·{" "}
                 <time dateTime={m.sent_at}>
                   {formatRelativeTime(m.sent_at)}
                 </time>
@@ -142,7 +148,8 @@ async function Conversation({
           action={sendReply.bind(null, conversation.id)}
           participant={name}
           demo={demo}
-          deliveryNote={deliveryNote}
+          platform={platform}
+          comment={comment}
           replyUntil={replyUntil}
         />
       ) : (

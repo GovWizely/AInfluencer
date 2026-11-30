@@ -13,25 +13,25 @@ import {
   formatFollowers,
   formatRelativeTime,
   isUnread,
+  platformLabels,
 } from "@/lib/inbox/format";
-import { listAccounts, listConversations } from "@/lib/inbox/queries";
+import {
+  listAccounts,
+  listConversations,
+  type Platform,
+  platforms,
+} from "@/lib/inbox/queries";
 import { accountFilterSchema } from "@/lib/inbox/schemas";
 import { instagramConfig } from "@/lib/instagram/config";
-import { isDemoAccount, isInstagramComment } from "@/lib/instagram/replies";
+import { isDemoAccount } from "@/lib/instagram/replies";
+import { youtubeConfig } from "@/lib/youtube/config";
 
 import { FacebookOnboarding } from "./_components/facebook-onboarding";
 import { InstagramOnboarding } from "./_components/instagram-onboarding";
+import { YouTubeOnboarding } from "./_components/youtube-onboarding";
 import { refreshInstagramComments } from "./connect";
 import { refreshFacebookComments } from "./facebook-connect";
-
-const platforms = { instagram: "Instagram", facebook: "Facebook" };
-type Platform = keyof typeof platforms;
-
-function platformLabel(platform: string) {
-  return Object.hasOwn(platforms, platform)
-    ? platforms[platform as Platform]
-    : platform;
-}
+import { refreshYouTubeComments } from "./youtube-connect";
 
 export const metadata = { title: "Inbox · AInfluencer" };
 
@@ -57,12 +57,14 @@ async function Inbox({
     category,
     platform,
     instagram,
+    tiktok,
     handle,
+    youtube,
+    youtubeHandle,
     facebook,
     facebookHandle,
   } = await searchParams;
-  const platformFilter =
-    platform === "instagram" || platform === "facebook" ? platform : undefined;
+  const platformFilter = platforms.find((option) => option === platform);
   const categoryFilter =
     category === "unsorted"
       ? category
@@ -77,11 +79,20 @@ async function Inbox({
       <InstagramOnboarding
         empty={!accounts.length}
         status={instagram}
+        tiktokStatus={tiktok}
         handle={handle}
         hasDemo={accounts.some(
-          (account) =>
-            account.platform === "instagram" &&
-            isDemoAccount(account.external_id),
+          (a) =>
+            (a.platform === "instagram" || a.platform === "tiktok") &&
+            isDemoAccount(a.external_id),
+        )}
+      />
+      <YouTubeOnboarding
+        empty={!accounts.length}
+        status={youtube}
+        handle={youtubeHandle}
+        hasDemo={accounts.some(
+          (a) => a.platform === "youtube" && isDemoAccount(a.external_id),
         )}
       />
       <FacebookOnboarding
@@ -102,6 +113,17 @@ async function Inbox({
     (a) => !platformFilter || a.platform === platformFilter,
   );
   const selected = visibleAccounts.find((a) => a.id === accountId);
+  const refreshable = youtubeConfig()
+    ? visibleAccounts.filter(
+        (a) =>
+          a.platform === "youtube" &&
+          !isDemoAccount(a.external_id) &&
+          (!selected || selected.id === a.id),
+      )
+    : [];
+  const connected = platforms.filter((option: Platform) =>
+    accounts.some((a) => a.platform === option),
+  );
   const conversations = await listConversations({
     accountId: selected?.id,
     platform: platformFilter,
@@ -157,15 +179,16 @@ async function Inbox({
           active={!platformFilter}
           label="All platforms"
         />
-        {(Object.keys(platforms) as Platform[]).map((p) => (
+        {connected.map((platform) => (
           <FilterChip
-            key={p}
+            key={platform}
             href={filterHref({
-              platform: p,
-              account: selected?.platform === p ? selected.id : undefined,
+              platform,
+              account:
+                selected?.platform === platform ? selected.id : undefined,
             })}
-            active={platformFilter === p}
-            label={platforms[p]}
+            active={platformFilter === platform}
+            label={platformLabels[platform]}
           />
         ))}
       </nav>
@@ -182,8 +205,9 @@ async function Inbox({
             active={selected?.id === a.id}
             label={`@${a.handle}`}
             detail={[
-              !platformFilter && platformLabel(a.platform),
-              (a.platform !== "facebook" || a.followers > 0) &&
+              !platformFilter && platformLabels[a.platform],
+              ((a.platform !== "youtube" && a.platform !== "facebook") ||
+                a.followers > 0) &&
                 formatFollowers(a.followers),
             ]
               .filter(Boolean)
@@ -224,6 +248,15 @@ async function Inbox({
           <input type="hidden" name="account" value={a.id} />
           <button type="submit" className="text-sm font-medium underline">
             Check for new Facebook comments for @{a.handle}
+          </button>
+        </form>
+      ))}
+
+      {refreshable.map((a) => (
+        <form key={a.id} action={refreshYouTubeComments}>
+          <input type="hidden" name="account" value={a.id} />
+          <button type="submit" className="text-sm font-medium underline">
+            Check for new YouTube comments for @{a.handle}
           </button>
         </form>
       ))}
@@ -274,15 +307,6 @@ function ConversationList({
       {conversations.map((c) => {
         const unread = isUnread(c);
         const name = c.participant_name || `@${c.participant_handle}`;
-        const isFb = c.account.platform === "facebook";
-        const isIgComment =
-          c.account.platform === "instagram" &&
-          isInstagramComment(c.external_id);
-        const kindLabel = isFb
-          ? "Facebook comment"
-          : isIgComment
-            ? "Instagram comment"
-            : platformLabel(c.account.platform);
         return (
           <li key={c.id}>
             <Link
@@ -299,7 +323,8 @@ function ConversationList({
                 <span className="flex items-baseline justify-between gap-2">
                   <span className={`truncate ${unread ? "font-semibold" : ""}`}>
                     {name}{" "}
-                    {!isFb ? (
+                    {c.account.platform !== "youtube" &&
+                    c.account.platform !== "facebook" ? (
                       <span className="font-normal text-neutral-500">
                         @{c.participant_handle}
                       </span>
@@ -330,12 +355,11 @@ function ConversationList({
                   <span className="rounded-full bg-neutral-100 px-2 py-0.5 dark:bg-neutral-800">
                     {c.category ? categoryLabels[c.category] : "Unsorted"}
                   </span>
-                  {showAccount || isFb || isIgComment ? (
-                    <span>
-                      {kindLabel}
-                      {showAccount ? ` · to @${c.account.handle}` : ""}
-                    </span>
-                  ) : null}
+                  <span>
+                    {platformLabels[c.account.platform]}
+                    {c.kind === "comment" ? " comment" : " message"}
+                  </span>
+                  {showAccount ? <span>to @{c.account.handle}</span> : null}
                 </span>
               </span>
             </Link>

@@ -2,6 +2,10 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+export function avatarInitial(name: string) {
+  return Array.from(name.trim().replace(/^@/, ""))[0] ?? "?";
+}
+
 /** Compact relative time like "now", "5m", "3h", "2d" or "Mar 4". */
 export function formatRelativeTime(iso: string, now: number = Date.now()) {
   const elapsed = now - new Date(iso).getTime();
@@ -34,7 +38,9 @@ export function formatFollowers(count: number) {
   }).format(count);
 }
 
-export function avatarInitial(name: string) {
-  const trimmed = name.trim().replace(/^@+/, "");
-  return Array.from(trimmed)[0]?.toUpperCase() || "?";
-}
+export const platformLabels: Record<string, string> = {
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  youtube: "YouTube",
+  facebook: "Facebook",
+};

@@ -123,12 +123,14 @@ export type Database = {
           created_at: string;
           external_id: string;
           id: string;
+          kind: string;
           last_inbound_at: string | null;
           last_message_at: string | null;
           last_message_preview: string | null;
           participant_external_id: string | null;
           participant_handle: string;
           participant_name: string | null;
+          post_id: string | null;
           read_at: string | null;
           triage_confidence: number | null;
           triage_pending: boolean | null;
@@ -146,12 +148,14 @@ export type Database = {
           created_at?: string;
           external_id: string;
           id?: string;
+          kind?: string;
           last_inbound_at?: string | null;
           last_message_at?: string | null;
           last_message_preview?: string | null;
           participant_external_id?: string | null;
           participant_handle: string;
           participant_name?: string | null;
+          post_id?: string | null;
           read_at?: string | null;
           triage_confidence?: number | null;
           triage_pending?: never;
@@ -168,12 +172,14 @@ export type Database = {
           created_at?: string;
           external_id?: string;
           id?: string;
+          kind?: string;
           last_inbound_at?: string | null;
           last_message_at?: string | null;
           last_message_preview?: string | null;
           participant_external_id?: string | null;
           participant_handle?: string;
           participant_name?: string | null;
+          post_id?: string | null;
           read_at?: string | null;
           triage_confidence?: number | null;
           triage_pending?: never;
@@ -192,6 +198,13 @@ export type Database = {
             referencedRelation: "social_accounts";
             referencedColumns: ["id"];
           },
+          {
+            foreignKeyName: "conversations_post_id_fkey";
+            columns: ["post_id"];
+            isOneToOne: false;
+            referencedRelation: "posts";
+            referencedColumns: ["id"];
+          },
         ];
       };
       messages: {
@@ -204,6 +217,7 @@ export type Database = {
           is_unsent: boolean;
           sent_at: string;
           sent_by: string;
+          source_updated_at: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -215,6 +229,7 @@ export type Database = {
           is_unsent?: boolean;
           sent_at?: string;
           sent_by: string;
+          source_updated_at?: string | null;
         };
         Update: {
           body?: string;
@@ -225,6 +240,7 @@ export type Database = {
           is_unsent?: boolean;
           sent_at?: string;
           sent_by?: string;
+          source_updated_at?: string | null;
         };
         Relationships: [
           {
@@ -368,6 +384,32 @@ export type Database = {
         };
         Returns: string;
       };
+      connect_tiktok: {
+        Args: {
+          creator_id: string;
+          credential: string;
+          expiration: string;
+          follower_count: number;
+          renewal: string;
+          tiktok_handle: string;
+          tiktok_id: string;
+          tiktok_name: string;
+        };
+        Returns: string;
+      };
+      connect_youtube: {
+        Args: {
+          channel_handle: string;
+          channel_id: string;
+          channel_name: string;
+          creator_id: string;
+          credential: string;
+          expiration: string;
+          refresh_credential: string;
+          subscriber_count: number;
+        };
+        Returns: string;
+      };
       move_inbox_conversation: {
         Args: {
           target_category: Database["public"]["Enums"]["inbox_category"];
@@ -380,6 +422,7 @@ export type Database = {
         Args: { target_conversation_id: string };
         Returns: boolean;
       };
+      store_youtube_comments: { Args: { comments: Json }; Returns: undefined };
     };
     Enums: {
       inbox_category: "sales_lead" | "follow_up" | "low_priority" | "spam";

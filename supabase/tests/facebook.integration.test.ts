@@ -9,6 +9,7 @@ import { facebook } from "@/lib/facebook/meta";
 import { admin, createUser, uniqueEmail } from "./helpers";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/inbox/triage-config.mjs", () => ({ triageConfig: () => ({}) }));
 vi.mock("@/lib/supabase/admin", async () => ({
   createAdminClient: () => admin,
 }));
@@ -167,12 +168,20 @@ it("imports Facebook Page posts and comments into the unified inbox", async () =
 
   const conversations = await client
     .from("conversations")
-    .select("id, external_id, participant_name, last_message_preview")
+    .select(
+      "id, external_id, participant_name, last_message_preview, kind, category, triage_source, post:posts(external_id)",
+    )
     .eq("account_id", accountId);
   expect(conversations.error).toBeNull();
   expect(conversations.data).toHaveLength(1);
   expect(conversations.data?.[0].participant_name).toBe("Jordan Lee");
   expect(conversations.data?.[0].last_message_preview).toBe("Yes, 8am to 4pm!");
+  expect(conversations.data?.[0]).toMatchObject({
+    kind: "comment",
+    post: { external_id: `${pageId}_post1` },
+    category: "low_priority",
+    triage_source: "auto",
+  });
 
   const messages = await client
     .from("messages")
@@ -204,10 +213,17 @@ it("seeds a local sample Facebook Page and replies stay local", async () => {
 
   const conversations = await client
     .from("conversations")
-    .select("id")
+    .select("id, kind, category, triage_source")
     .eq("account_id", firstId);
   expect(conversations.error).toBeNull();
   expect(conversations.data).toHaveLength(3);
+  for (const thread of conversations.data!) {
+    expect(thread).toMatchObject({
+      kind: "comment",
+      category: "low_priority",
+      triage_source: "auto",
+    });
+  }
 
   const reply = await client.from("messages").insert({
     conversation_id: conversations.data![0].id,

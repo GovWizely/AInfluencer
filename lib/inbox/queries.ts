@@ -4,6 +4,14 @@ import { createClient } from "@/lib/supabase/server";
 
 import type { InboxCategory } from "./categories.mjs";
 
+export const platforms = [
+  "instagram",
+  "tiktok",
+  "youtube",
+  "facebook",
+] as const;
+export type Platform = (typeof platforms)[number];
+
 // All reads go through the signed-in user's client, so RLS limits results
 // to accounts they own.
 
@@ -23,7 +31,7 @@ export async function listConversations({
   category,
 }: {
   accountId?: string;
-  platform?: "instagram" | "facebook";
+  platform?: Platform;
   category?: InboxCategory | "unsorted";
 } = {}) {
   const supabase = await createClient();
@@ -34,7 +42,7 @@ export async function listConversations({
     let query = supabase
       .from("conversations")
       .select(
-        "id, external_id, participant_handle, participant_name, last_message_at, last_inbound_at, last_message_preview, read_at, category, account:social_accounts!inner(id, handle, platform)",
+        "id, kind, participant_handle, participant_name, last_message_at, last_inbound_at, last_message_preview, read_at, category, account:social_accounts!inner(id, handle, platform)",
       )
       .order("triage_rank")
       .order("last_message_at", { ascending: false, nullsFirst: false })
@@ -76,7 +84,7 @@ export async function getConversation(id: string) {
   const { data, error } = await supabase
     .from("conversations")
     .select(
-      "id, external_id, participant_handle, participant_name, last_inbound_at, read_at, category, triage_reason, account:social_accounts!inner(id, handle, display_name, external_id, platform), messages(id, direction, sent_by, body, sent_at)",
+      "id, kind, participant_handle, participant_name, last_inbound_at, read_at, category, triage_reason, post:posts(caption), account:social_accounts!inner(id, handle, display_name, external_id, platform), messages(id, direction, sent_by, body, sent_at)",
     )
     .eq("id", id)
     .order("sent_at", { referencedTable: "messages", ascending: false })

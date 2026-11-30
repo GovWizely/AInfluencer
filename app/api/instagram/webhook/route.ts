@@ -122,14 +122,16 @@ export async function POST(request: Request) {
         .maybeSingle();
       if (result.error) throw result.error;
       if (!result.data) continue;
-      await storeIncomingComment(result.data, {
+      const id = await storeIncomingComment(result.data, {
         id: comment.commentId,
         parentId: comment.parentId,
+        mediaId: comment.mediaId,
         text: comment.text,
         authorId: comment.authorId,
         authorUsername: comment.authorUsername,
         sentAt: comment.sentAt,
       });
+      if (id) pendingTriage.add(id);
     }
     if (pendingTriage.size) after(() => triageInstagramThreads(pendingTriage));
   } catch {

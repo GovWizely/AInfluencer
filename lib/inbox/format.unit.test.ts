@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { formatFollowers, formatRelativeTime, isUnread } from "./format";
+import {
+  avatarInitial,
+  formatFollowers,
+  formatRelativeTime,
+  isUnread,
+} from "./format";
 
 const now = Date.parse("2026-11-23T12:00:00Z");
 const ago = (ms: number) => new Date(now - ms).toISOString();
+
+it("takes the avatar initial from the displayed name or handle", () => {
+  expect(avatarInitial("Ari")).toBe("A");
+  expect(avatarInitial("@weekendmaker")).toBe("w");
+  expect(avatarInitial("𠮷田")).toBe("𠮷");
+});
 
 describe("formatRelativeTime", () => {
   it("formats compact relative times", () => {

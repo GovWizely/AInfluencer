@@ -1,5 +1,6 @@
 import "server-only";
 
+import { triageInstagramThreads } from "@/lib/instagram/inbox";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TablesInsert } from "@/lib/supabase/database.types";
 
@@ -31,7 +32,11 @@ export async function storeFacebookComments(
   if (error) throw error;
 }
 
-async function storeCommentThread(account: Account, comment: FacebookComment) {
+async function storeCommentThread(
+  account: Account,
+  postId: string,
+  comment: FacebookComment,
+) {
   const admin = createAdminClient();
   const authorName = comment.from?.name?.trim() || "Facebook user";
   const { data, error } = await admin
@@ -43,6 +48,8 @@ async function storeCommentThread(account: Account, comment: FacebookComment) {
         participant_external_id: comment.from?.id ?? null,
         participant_handle: authorName,
         participant_name: authorName,
+        kind: "comment",
+        post_id: postId,
       },
       { onConflict: "account_id,external_id" },
     )
@@ -64,30 +71,40 @@ async function storeCommentThread(account: Account, comment: FacebookComment) {
       };
     }),
   );
+  return data.id;
 }
 
 export async function importFacebookComments(account: Account, api: Facebook) {
   const admin = createAdminClient();
   let partial = false;
   for await (const post of api.posts(account.external_id)) {
-    const { error } = await admin.from("posts").upsert(
-      {
-        account_id: account.id,
-        external_id: post.id,
-        caption: post.message ?? post.story ?? "",
-        posted_at: new Date(post.created_time).toISOString(),
-        like_count: post.likes?.summary?.total_count ?? 0,
-        comment_count: post.comments?.summary?.total_count ?? 0,
-      },
-      { onConflict: "account_id,external_id" },
-    );
+    const { data, error } = await admin
+      .from("posts")
+      .upsert(
+        {
+          account_id: account.id,
+          external_id: post.id,
+          caption: post.message ?? post.story ?? "",
+          posted_at: new Date(post.created_time).toISOString(),
+          like_count: post.likes?.summary?.total_count ?? 0,
+          comment_count: post.comments?.summary?.total_count ?? 0,
+        },
+        { onConflict: "account_id,external_id" },
+      )
+      .select("id")
+      .single();
     if (error) throw error;
     const comments = await api.comments(post.id).catch(() => {
       partial = true;
       return [];
     });
-    for (const comment of comments) {
-      await storeCommentThread(account, comment);
+    const stored: string[] = [];
+    try {
+      for (const comment of comments) {
+        stored.push(await storeCommentThread(account, data.id, comment));
+      }
+    } finally {
+      if (stored.length) await triageInstagramThreads(stored);
     }
   }
   if (partial) throw new Error("Some Facebook comments could not be loaded");
@@ -127,6 +144,7 @@ export async function seedFacebookSample(ownerId: string, handle: string) {
   if (error) throw error;
 
   const now = Date.now();
+  const stored: string[] = [];
   for (const [index, thread] of sampleThreads.entries()) {
     const { data: conversation, error: convError } = await admin
       .from("conversations")
@@ -136,6 +154,7 @@ export async function seedFacebookSample(ownerId: string, handle: string) {
           external_id: `sample-fb-comment-${index}`,
           participant_handle: thread.name,
           participant_name: thread.name,
+          kind: "comment",
         },
         { onConflict: "account_id,external_id" },
       )
@@ -151,6 +170,8 @@ export async function seedFacebookSample(ownerId: string, handle: string) {
         sent_at: new Date(now - (index + 1) * 3_600_000).toISOString(),
       },
     ]);
+    stored.push(conversation.id);
   }
+  await triageInstagramThreads(stored);
   return data.id;
 }
