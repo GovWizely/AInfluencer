@@ -218,6 +218,25 @@ describe("scheduled account sync", () => {
     expect((await state(account.id)).next_sync_at).not.toBeNull();
   });
 
+  it("still catches up messages when comments are denied", async () => {
+    const account = await connect();
+    ours.add(account.id);
+    await saveAccountCredentials(account.id, {
+      accessToken: "token",
+      expiresAt: new Date(Date.now() + 50 * day).toISOString(),
+    });
+    importMessages.mockClear();
+    importInstagramComments.mockRejectedValueOnce(
+      new SocialRateLimitError(null),
+    );
+
+    expect(await syncAccount(account)).toEqual({
+      status: "rate_limited",
+      retryAfterMs: null,
+    });
+    expect(importMessages).toHaveBeenCalledOnce();
+  });
+
   it("stops at expired sign-ins and resumes after reconnecting", async () => {
     const account = await connect();
     ours.add(account.id);

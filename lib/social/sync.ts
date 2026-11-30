@@ -94,8 +94,14 @@ async function syncInstagram(account: SyncAccount) {
   const api = instagram(config, token, account.external_id);
   // Webhooks deliver new DMs; the scheduled pass is a bounded catch-up of the
   // most recent threads so paced requests fit in one run.
-  await importInstagramComments(account, api);
+  let commentFailure: { error: unknown } | null = null;
+  try {
+    await importInstagramComments(account, api);
+  } catch (error) {
+    commentFailure = { error };
+  }
   await importMessages(account, api, instagramCatchUp);
+  if (commentFailure) throw commentFailure.error;
   return true;
 }
 
