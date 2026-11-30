@@ -226,15 +226,20 @@ describe("scheduled account sync", () => {
       expiresAt: new Date(Date.now() + 50 * day).toISOString(),
     });
     importMessages.mockClear();
-    importInstagramComments.mockRejectedValueOnce(
-      new SocialRateLimitError(null),
-    );
+    importInstagramComments.mockRejectedValueOnce(new SocialReconnectError());
 
+    expect(await syncAccount(account)).toEqual({ status: "reconnect" });
+    expect(importMessages).toHaveBeenCalledOnce();
+
+    importMessages.mockClear();
+    importInstagramComments.mockRejectedValueOnce(
+      new SocialRateLimitError(60_000),
+    );
     expect(await syncAccount(account)).toEqual({
       status: "rate_limited",
-      retryAfterMs: null,
+      retryAfterMs: 60_000,
     });
-    expect(importMessages).toHaveBeenCalledOnce();
+    expect(importMessages).not.toHaveBeenCalled();
   });
 
   it("stops at expired sign-ins and resumes after reconnecting", async () => {

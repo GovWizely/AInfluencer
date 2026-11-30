@@ -98,6 +98,7 @@ async function syncInstagram(account: SyncAccount) {
   try {
     await importInstagramComments(account, api);
   } catch (error) {
+    if (error instanceof SocialRateLimitError) throw error;
     commentFailure = { error };
   }
   await importMessages(account, api, instagramCatchUp);
