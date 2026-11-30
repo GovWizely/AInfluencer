@@ -91,15 +91,8 @@ export async function importComments(
 ) {
   const admin = createAdminClient();
   let partial = false;
-  const stored = new Set<string>();
+  const sorting: Promise<void>[] = [];
   try {
-    await importVideos();
-  } finally {
-    if (stored.size) await triageInstagramThreads(stored);
-  }
-  if (partial) throw new Error("Some TikTok comments could not be loaded");
-
-  async function importVideos() {
     for await (const video of api.videos()) {
       signal?.throwIfAborted();
       const { data, error } = await admin
@@ -120,6 +113,7 @@ export async function importComments(
         .select("id")
         .single();
       if (error) throw error;
+      const stored: string[] = [];
       try {
         for await (const comment of api.comments(video.item_id)) {
           signal?.throwIfAborted();
@@ -127,12 +121,17 @@ export async function importComments(
             !comment.owner ||
             comment.reply_list?.some((reply) => !reply.owner)
           )
-            stored.add(await storeComment(account, data.id, comment));
+            stored.push(await storeComment(account, data.id, comment));
         }
       } catch (failure) {
         if (signal?.aborted) throw failure;
         partial = true;
+      } finally {
+        if (stored.length) sorting.push(triageInstagramThreads(stored));
       }
     }
+  } finally {
+    await Promise.all(sorting);
   }
+  if (partial) throw new Error("Some TikTok comments could not be loaded");
 }
