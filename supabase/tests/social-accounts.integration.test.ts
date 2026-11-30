@@ -2,13 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { sendReply } from "@/app/(app)/inbox/actions";
-import {
-  readAccountCredentials,
-  saveAccountCredentials,
-} from "@/lib/social/credentials";
-import type { SocialPlatform } from "@/lib/social/providers";
-
 import {
   admin,
   anonClient,
@@ -16,6 +9,12 @@ import {
   deleteUser,
   uniqueEmail,
 } from "./helpers";
+import { sendReply } from "@/app/(app)/inbox/actions";
+import {
+  readAccountCredentials,
+  saveAccountCredentials,
+} from "@/lib/social/credentials";
+import type { SocialPlatform } from "@/lib/social/providers";
 
 const owners: string[] = [];
 const { getCurrentUser, createClient } = vi.hoisted(() => ({

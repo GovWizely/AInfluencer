@@ -55,9 +55,10 @@ async function Conversation({
   const name =
     conversation.participant_name || `@${conversation.participant_handle}`;
   const demo = isDemoAccount(conversation.account.external_id);
-  const youtube = conversation.account.platform === "youtube";
-  const comment = youtube || conversation.kind === "comment";
-  const platform = platformLabels[conversation.account.platform] ?? "Instagram";
+  const { platform: accountPlatform } = conversation.account;
+  const youtube = accountPlatform === "youtube";
+  const comment = conversation.kind === "comment";
+  const platform = platformLabels[accountPlatform] ?? "Instagram";
   const replyUntil =
     !demo && !comment && conversation.last_inbound_at
       ? Date.parse(conversation.last_inbound_at) + replyWindowMs
@@ -71,12 +72,17 @@ async function Conversation({
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold">{name}</h1>
         <p className="text-sm text-neutral-500">
-          {youtube ? "YouTube comment" : `@${conversation.participant_handle}`}{" "}
+          {comment
+            ? `${platform} comment`
+            : `@${conversation.participant_handle}`}{" "}
           · to @{conversation.account.handle}
         </p>
         {comment ? (
           <p className="text-sm text-neutral-500">
-            Comment on your video
+            Comment on your{" "}
+            {accountPlatform === "youtube" || accountPlatform === "tiktok"
+              ? "video"
+              : "post"}
             {conversation.post?.caption
               ? `: “${conversation.post.caption}”`
               : ""}

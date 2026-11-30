@@ -361,6 +361,17 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      connect_facebook: {
+        Args: {
+          creator_id: string;
+          credential: string;
+          follower_count: number;
+          page_handle: string;
+          page_id: string;
+          page_name: string;
+        };
+        Returns: string;
+      };
       connect_instagram: {
         Args: {
           creator_id: string;

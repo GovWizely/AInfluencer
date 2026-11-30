@@ -44,14 +44,33 @@ const profileSchema = z.object({
   name: z.string().optional(),
   followers_count: z.number().int().nonnegative().optional(),
 });
+const timestamp = z
+  .string()
+  .refine((value) => Number.isFinite(Date.parse(value)));
 const messageSchema = idOnly.extend({
-  created_time: z
-    .string()
-    .refine((value) => Number.isFinite(Date.parse(value))),
+  created_time: timestamp,
   from: person,
   to: pageSchema(person),
   message: z.string().nullable().optional(),
 });
+const mediaSchema = idOnly.extend({
+  caption: z.string().nullable().optional(),
+  timestamp,
+  like_count: z.number().int().nonnegative().optional(),
+  comments_count: z.number().int().nonnegative().optional(),
+});
+const commentReplySchema = idOnly.extend({
+  text: z.string().nullable().optional(),
+  timestamp,
+  username: z.string().optional(),
+  from: person.optional(),
+});
+const commentSchema = commentReplySchema.extend({
+  replies: pageSchema(commentReplySchema).optional(),
+});
+
+export type InstagramMedia = z.infer<typeof mediaSchema>;
+export type InstagramComment = z.infer<typeof commentSchema>;
 
 export function authorizationUrl(
   config: InstagramConfig,
@@ -63,12 +82,34 @@ export function authorizationUrl(
     client_id: config.appId,
     redirect_uri: config.redirectUri,
     response_type: "code",
-    scope: "instagram_business_basic,instagram_business_manage_messages",
+    scope:
+      "instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments",
     enable_fb_login: "false",
     ...(forceReauth ? { force_reauth: "true" } : {}),
     state,
   }).toString();
   return url;
+}
+
+export class InstagramRequestError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code?: number,
+  ) {
+    super(`Instagram request failed (${status})`);
+    this.name = "InstagramRequestError";
+  }
+}
+
+export function isInstagramPermissionError(error: unknown) {
+  return (
+    error instanceof InstagramRequestError &&
+    (error.status === 401 ||
+      error.status === 403 ||
+      error.code === 10 ||
+      error.code === 190 ||
+      error.code === 200)
+  );
 }
 
 async function request<T>(url: URL, schema: z.ZodType<T>, init?: RequestInit) {
@@ -79,8 +120,12 @@ async function request<T>(url: URL, schema: z.ZodType<T>, init?: RequestInit) {
     signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
     redirect: "error",
   });
-  if (!response.ok)
-    throw new Error(`Instagram request failed (${response.status})`);
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const code =
+      typeof payload?.error?.code === "number" ? payload.error.code : undefined;
+    throw new InstagramRequestError(response.status, code);
+  }
   return schema.parse(await response.json());
 }
 
@@ -104,6 +149,19 @@ export async function exchangeCode(config: InstagramConfig, code: string) {
     grant_type: "ig_exchange_token",
     client_secret: config.appSecret,
     access_token: short.access_token,
+  }).toString();
+  const result = await request(url, longToken);
+  return {
+    token: result.access_token,
+    expiresAt: new Date(Date.now() + result.expires_in * 1000).toISOString(),
+  };
+}
+
+export async function refreshAccessToken(token: string) {
+  const url = new URL("/refresh_access_token", graph);
+  url.search = new URLSearchParams({
+    grant_type: "ig_refresh_token",
+    access_token: token,
   }).toString();
   const result = await request(url, longToken);
   return {
@@ -212,7 +270,7 @@ export function instagram(
     subscribe: (id: string) =>
       call(
         url(`${encodeURIComponent(id)}/subscribed_apps`, {
-          subscribed_fields: "messages",
+          subscribed_fields: "messages,comments",
         }),
         subscriptionResult,
         { method: "POST", body: {} },
@@ -234,6 +292,73 @@ export function instagram(
           body: { recipient: { id: recipient }, message: { text } },
         },
       ),
+    async *media(limit = 25, maxPages = 4, signal?: AbortSignal) {
+      const mediaPage = pageSchema(mediaSchema);
+      let next: URL | undefined = url("me/media", {
+        fields: "id,caption,timestamp,like_count,comments_count",
+        limit: String(limit),
+      });
+      for (let pageIndex = 0; next && pageIndex < maxPages; pageIndex++) {
+        const page: z.infer<typeof mediaPage> = await call(next, mediaPage, {
+          signal,
+        });
+        yield* page.data;
+        next = page.paging?.next ? new URL(page.paging.next) : undefined;
+      }
+    },
+    async comments(
+      mediaId: string,
+      limit = 50,
+      maxPages = 4,
+      signal?: AbortSignal,
+    ) {
+      const commentPage = pageSchema(commentSchema);
+      const replyPage = pageSchema(commentReplySchema);
+      const items: InstagramComment[] = [];
+      let next: URL | undefined = url(
+        `${encodeURIComponent(mediaId)}/comments`,
+        {
+          fields:
+            "id,text,timestamp,username,from,replies{id,text,timestamp,username,from}",
+          limit: String(limit),
+        },
+      );
+      for (let pageIndex = 0; next && pageIndex < maxPages; pageIndex++) {
+        const page: z.infer<typeof commentPage> = await call(
+          next,
+          commentPage,
+          { signal },
+        );
+        for (const comment of page.data) {
+          let nextReply = comment.replies?.paging?.next
+            ? new URL(comment.replies.paging.next)
+            : undefined;
+          for (
+            let replyPageIndex = 1;
+            nextReply && replyPageIndex < maxPages;
+            replyPageIndex++
+          ) {
+            const extra: z.infer<typeof replyPage> = await call(
+              nextReply,
+              replyPage,
+              { signal },
+            );
+            comment.replies?.data.push(...extra.data);
+            nextReply = extra.paging?.next
+              ? new URL(extra.paging.next)
+              : undefined;
+          }
+          items.push(comment);
+        }
+        next = page.paging?.next ? new URL(page.paging.next) : undefined;
+      }
+      return items;
+    },
+    replyToComment: (commentId: string, text: string) =>
+      call(url(`${encodeURIComponent(commentId)}/replies`), idOnly, {
+        method: "POST",
+        body: { message: text },
+      }),
   };
 }
 

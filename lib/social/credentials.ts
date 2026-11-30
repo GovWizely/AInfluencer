@@ -53,3 +53,14 @@ export async function connectInstagramAccount(
   if (error) throw error;
   return data;
 }
+
+export async function connectFacebookAccount(
+  args: Database["public"]["Functions"]["connect_facebook"]["Args"],
+): Promise<string | null> {
+  const { data, error } = await createAdminClient().rpc(
+    "connect_facebook",
+    args,
+  );
+  if (error) throw error;
+  return data;
+}

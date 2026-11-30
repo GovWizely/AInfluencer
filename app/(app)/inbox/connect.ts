@@ -4,18 +4,27 @@ import { randomUUID } from "node:crypto";
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 
 import { requireUser } from "@/lib/auth/session";
 import { publicEnv } from "@/lib/env";
 import { instagramConfig } from "@/lib/instagram/config";
-import { authorizationUrl } from "@/lib/instagram/meta";
+import { importInstagramComments } from "@/lib/instagram/inbox";
+import {
+  authorizationUrl,
+  instagram,
+  isInstagramPermissionError,
+} from "@/lib/instagram/meta";
 import {
   connectCookie,
   handleSchema,
   inboxUrl,
 } from "@/lib/instagram/onboarding";
+import { isDemoAccount } from "@/lib/instagram/replies";
 import { seedSampleInbox } from "@/lib/instagram/sample-inbox";
+import { readAccountCredentials } from "@/lib/social/credentials";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { authorizationUrl as tiktokAuthorizationUrl } from "@/lib/tiktok/api";
 import { tiktokConfig } from "@/lib/tiktok/config";
 import {
@@ -67,6 +76,41 @@ export async function connectInstagram(form: FormData) {
   redirect(
     authorizationUrl(config, state, form.get("forceReauth") === "true").href,
   );
+}
+
+export async function refreshInstagramComments(form: FormData) {
+  await requireUser();
+  const id = z.uuid().safeParse(form.get("account"));
+  if (!id.success) redirect("/inbox");
+  const config = instagramConfig();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("social_accounts")
+    .select("id, external_id, handle")
+    .eq("id", id.data)
+    .eq("platform", "instagram")
+    .maybeSingle();
+  if (error || !data || isDemoAccount(data.external_id)) redirect("/inbox");
+  if (!config) redirect(inboxUrl("unavailable", data.handle));
+
+  let status = "refreshed";
+  try {
+    const credential = await readAccountCredentials(data.id);
+    if (
+      !credential?.expiresAt ||
+      Date.parse(credential.expiresAt) <= Date.now()
+    ) {
+      status = "reconnect";
+    } else {
+      await importInstagramComments(
+        data,
+        instagram(config, credential.accessToken, data.external_id),
+      );
+    }
+  } catch (error) {
+    status = isInstagramPermissionError(error) ? "reconnect" : "commentsFailed";
+  }
+  redirect(inboxUrl(status, data.handle));
 }
 
 export async function connectTikTok(form: FormData) {

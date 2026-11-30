@@ -4,7 +4,11 @@ import { after } from "next/server";
 
 import { requireUser } from "@/lib/auth/session";
 import { instagramConfig } from "@/lib/instagram/config";
-import { importFirstMessages, importMessages } from "@/lib/instagram/inbox";
+import {
+  importFirstMessages,
+  importInstagramComments,
+  importMessages,
+} from "@/lib/instagram/inbox";
 import { exchangeCode, instagram } from "@/lib/instagram/meta";
 import {
   connectCookie,
@@ -68,7 +72,11 @@ export async function GET(request: Request) {
       if (!accountId) {
         status = "taken";
       } else {
-        const account = { id: accountId, external_id: profile.user_id };
+        const account = {
+          id: accountId,
+          external_id: profile.user_id,
+          handle: profile.username,
+        };
         const history = instagram(config, credential.token, profile.user_id);
         after(async () => {
           try {
@@ -81,6 +89,13 @@ export async function GET(request: Request) {
           } catch {
             console.error(
               "Instagram background message import did not complete",
+            );
+          }
+          try {
+            await importInstagramComments(account, history);
+          } catch {
+            console.error(
+              "Instagram background comment import did not complete",
             );
           }
         });

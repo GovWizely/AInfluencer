@@ -2,10 +2,15 @@ import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 
-export const platforms = ["instagram", "tiktok", "youtube"] as const;
-export type Platform = (typeof platforms)[number];
-
 import type { InboxCategory } from "./categories.mjs";
+
+export const platforms = [
+  "instagram",
+  "tiktok",
+  "youtube",
+  "facebook",
+] as const;
+export type Platform = (typeof platforms)[number];
 
 // All reads go through the signed-in user's client, so RLS limits results
 // to accounts they own.

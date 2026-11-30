@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { requireUser } from "@/lib/auth/session";
+import { facebookConfig } from "@/lib/facebook/config";
 import {
   categories,
   categoryLabels,
@@ -21,11 +22,15 @@ import {
   platforms,
 } from "@/lib/inbox/queries";
 import { accountFilterSchema } from "@/lib/inbox/schemas";
+import { instagramConfig } from "@/lib/instagram/config";
 import { isDemoAccount } from "@/lib/instagram/replies";
 import { youtubeConfig } from "@/lib/youtube/config";
 
+import { FacebookOnboarding } from "./_components/facebook-onboarding";
 import { InstagramOnboarding } from "./_components/instagram-onboarding";
 import { YouTubeOnboarding } from "./_components/youtube-onboarding";
+import { refreshInstagramComments } from "./connect";
+import { refreshFacebookComments } from "./facebook-connect";
 import { refreshYouTubeComments } from "./youtube-connect";
 
 export const metadata = { title: "Inbox · AInfluencer" };
@@ -56,6 +61,8 @@ async function Inbox({
     handle,
     youtube,
     youtubeHandle,
+    facebook,
+    facebookHandle,
   } = await searchParams;
   const platformFilter = platforms.find((option) => option === platform);
   const categoryFilter =
@@ -75,7 +82,9 @@ async function Inbox({
         tiktokStatus={tiktok}
         handle={handle}
         hasDemo={accounts.some(
-          (a) => a.platform !== "youtube" && isDemoAccount(a.external_id),
+          (a) =>
+            (a.platform === "instagram" || a.platform === "tiktok") &&
+            isDemoAccount(a.external_id),
         )}
       />
       <YouTubeOnboarding
@@ -84,6 +93,16 @@ async function Inbox({
         handle={youtubeHandle}
         hasDemo={accounts.some(
           (a) => a.platform === "youtube" && isDemoAccount(a.external_id),
+        )}
+      />
+      <FacebookOnboarding
+        empty={!accounts.length}
+        status={facebook}
+        handle={facebookHandle}
+        hasDemo={accounts.some(
+          (account) =>
+            account.platform === "facebook" &&
+            isDemoAccount(account.external_id),
         )}
       />
     </>
@@ -110,6 +129,22 @@ async function Inbox({
     platform: platformFilter,
     category: categoryFilter,
   });
+  const refreshableInstagram = instagramConfig()
+    ? visibleAccounts.filter(
+        (a) =>
+          a.platform === "instagram" &&
+          !isDemoAccount(a.external_id) &&
+          (!selected || selected.id === a.id),
+      )
+    : [];
+  const refreshableFacebook = facebookConfig()
+    ? visibleAccounts.filter(
+        (a) =>
+          a.platform === "facebook" &&
+          !isDemoAccount(a.external_id) &&
+          (!selected || selected.id === a.id),
+      )
+    : [];
   const filters = {
     account: selected?.id,
     platform: platformFilter,
@@ -171,7 +206,8 @@ async function Inbox({
             label={`@${a.handle}`}
             detail={[
               !platformFilter && platformLabels[a.platform],
-              (a.platform !== "youtube" || a.followers > 0) &&
+              ((a.platform !== "youtube" && a.platform !== "facebook") ||
+                a.followers > 0) &&
                 formatFollowers(a.followers),
             ]
               .filter(Boolean)
@@ -199,6 +235,22 @@ async function Inbox({
           label="Unsorted"
         />
       </nav>
+      {refreshableInstagram.map((a) => (
+        <form key={a.id} action={refreshInstagramComments}>
+          <input type="hidden" name="account" value={a.id} />
+          <button type="submit" className="text-sm font-medium underline">
+            Check for new Instagram comments for @{a.handle}
+          </button>
+        </form>
+      ))}
+      {refreshableFacebook.map((a) => (
+        <form key={a.id} action={refreshFacebookComments}>
+          <input type="hidden" name="account" value={a.id} />
+          <button type="submit" className="text-sm font-medium underline">
+            Check recent Facebook posts for new comments on @{a.handle}
+          </button>
+        </form>
+      ))}
 
       {refreshable.map((a) => (
         <form key={a.id} action={refreshYouTubeComments}>
@@ -271,7 +323,8 @@ function ConversationList({
                 <span className="flex items-baseline justify-between gap-2">
                   <span className={`truncate ${unread ? "font-semibold" : ""}`}>
                     {name}{" "}
-                    {c.account.platform !== "youtube" ? (
+                    {c.account.platform !== "youtube" &&
+                    c.account.platform !== "facebook" ? (
                       <span className="font-normal text-neutral-500">
                         @{c.participant_handle}
                       </span>

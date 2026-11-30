@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { requireUser } from "@/lib/auth/session";
+import { facebookConfig, facebookSampleAvailable } from "@/lib/facebook/config";
 import { instagramOnboardingMode } from "@/lib/instagram/onboarding-mode";
 import { isDemoAccount } from "@/lib/instagram/replies";
 import { isSocialPlatform, socialProviders } from "@/lib/social/providers";
@@ -41,6 +42,8 @@ async function AccountList() {
 
   const byPlatform = Map.groupBy(accounts, (account) => account.platform);
   const canOnboardInstagram = instagramOnboardingMode() !== "unavailable";
+  const canOnboardFacebook =
+    Boolean(facebookConfig()) || facebookSampleAvailable();
 
   return (
     <div className="flex flex-col gap-4">
@@ -71,6 +74,13 @@ async function AccountList() {
                   >
                     Connect Instagram
                   </Link>
+                ) : platform === "facebook" && canOnboardFacebook ? (
+                  <Link
+                    href="/inbox?facebook=connect#connect-facebook"
+                    className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                  >
+                    Connect Facebook
+                  </Link>
                 ) : (
                   <p className="text-sm text-neutral-500">
                     Connecting is coming soon.
@@ -81,9 +91,7 @@ async function AccountList() {
                 <ul className="divide-y divide-neutral-200 border-t border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
                   {connected.map((account) => {
                     const handle = `@${account.handle}`;
-                    const demo =
-                      platform === "instagram" &&
-                      isDemoAccount(account.external_id);
+                    const demo = isDemoAccount(account.external_id);
 
                     return (
                       <li

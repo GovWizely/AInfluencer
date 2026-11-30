@@ -2,11 +2,23 @@ import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { InstagramConfig } from "./config";
-import { authorizationUrl, exchangeCode, instagram } from "./meta";
+import {
+  authorizationUrl,
+  exchangeCode,
+  instagram,
+  isInstagramPermissionError,
+  refreshAccessToken,
+} from "./meta";
 import { handleSchema } from "./onboarding";
-import { replyWindowMs, replyWindowOpen } from "./replies";
+import {
+  instagramCommentExternalId,
+  instagramCommentId,
+  isInstagramComment,
+  replyWindowMs,
+  replyWindowOpen,
+} from "./replies";
 import { sampleInbox } from "./sample-inbox";
-import { parseEvents, validSignature } from "./webhook";
+import { parseCommentEvents, parseEvents, validSignature } from "./webhook";
 
 vi.mock("server-only", () => ({}));
 
@@ -58,7 +70,7 @@ describe("Instagram onboarding", () => {
     expect(url.searchParams.get("redirect_uri")).toBe(config.redirectUri);
     expect(url.searchParams.has("force_reauth")).toBe(false);
     expect(url.searchParams.get("scope")).toBe(
-      "instagram_business_basic,instagram_business_manage_messages",
+      "instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments",
     );
   });
 
@@ -255,5 +267,190 @@ describe("Instagram message delivery", () => {
     expect(replyWindowOpen(inbound, replyWindowMs - 1)).toBe(true);
     expect(replyWindowOpen(inbound, replyWindowMs)).toBe(false);
     expect(replyWindowOpen(null, 0)).toBe(false);
+  });
+
+  it("includes comment scope in authorizationUrl and refreshes long-lived tokens", async () => {
+    const url = new URL(authorizationUrl(config, "state-1"));
+    expect(url.searchParams.get("scope")).toContain(
+      "instagram_business_manage_comments",
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json({
+          access_token: "refreshed-token",
+          expires_in: 5184000,
+        }),
+      ),
+    );
+    const refreshed = await refreshAccessToken("old-token");
+    expect(refreshed.token).toBe("refreshed-token");
+    expect(Date.parse(refreshed.expiresAt)).toBeGreaterThan(Date.now());
+  });
+
+  it("fetches Instagram media, comments, and posts comment replies", async () => {
+    const calls: { url: string; method?: string; body?: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const href = String(input);
+        calls.push({
+          url: href,
+          method: init?.method,
+          body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        });
+        if (href.includes("/me/media")) {
+          return Response.json({
+            data: [
+              {
+                id: "media-1",
+                caption: "Behind the scenes",
+                timestamp: "2026-01-01T12:00:00+0000",
+                like_count: 14,
+                comments_count: 2,
+              },
+            ],
+          });
+        }
+        if (href.includes("after=ig-reply-cursor")) {
+          return Response.json({
+            data: [
+              {
+                id: "c-3",
+                text: "Anytime!",
+                timestamp: "2026-01-01T12:12:00+0000",
+                username: "creator",
+                from: { id: "ig-creator", username: "creator" },
+              },
+            ],
+          });
+        }
+        if (href.includes("/media-1/comments")) {
+          return Response.json({
+            data: [
+              {
+                id: "c-1",
+                text: "Love this!",
+                timestamp: "2026-01-01T12:05:00+0000",
+                username: "fan_one",
+                from: { id: "fan-1", username: "fan_one" },
+                replies: {
+                  data: [
+                    {
+                      id: "c-2",
+                      text: "Thank you!",
+                      timestamp: "2026-01-01T12:10:00+0000",
+                      username: "creator",
+                      from: { id: "ig-creator", username: "creator" },
+                    },
+                  ],
+                  paging: {
+                    next: "https://graph.instagram.com/v27.0/c-1/replies?after=ig-reply-cursor",
+                  },
+                },
+              },
+            ],
+          });
+        }
+        if (href.includes("/c-1/replies")) {
+          return Response.json({ id: "reply-99" });
+        }
+        return Response.json({});
+      }),
+    );
+
+    const api = instagram(config, "token");
+    const posts = [];
+    for await (const post of api.media()) posts.push(post);
+    expect(posts).toHaveLength(1);
+    expect(posts[0].id).toBe("media-1");
+
+    const comments = await api.comments("media-1");
+    expect(comments).toHaveLength(1);
+    expect(comments[0].replies?.data.map((r) => r.id)).toEqual(["c-2", "c-3"]);
+
+    const reply = await api.replyToComment("c-1", "Thanks so much!");
+    expect(reply).toEqual({ id: "reply-99" });
+    expect(calls.at(-1)).toMatchObject({
+      method: "POST",
+      body: { message: "Thanks so much!" },
+    });
+  });
+
+  it("flags Meta OAuth/permission failures for reconnect", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: { code: 10 } }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+    const api = instagram(config, "token");
+    await expect(api.comments("media-1")).rejects.toSatisfy(
+      isInstagramPermissionError,
+    );
+  });
+
+  it("parses Instagram comment webhook events and identifies comment threads", () => {
+    expect(isInstagramComment("comment:123")).toBe(true);
+    expect(instagramCommentId("comment:123")).toBe("123");
+    expect(instagramCommentId("dm-thread-1")).toBeNull();
+    expect(instagramCommentExternalId("123")).toBe("comment:123");
+
+    const events = parseCommentEvents({
+      object: "instagram",
+      entry: [
+        {
+          id: "ig-creator",
+          time: 1700000000,
+          changes: [
+            {
+              field: "comments",
+              value: {
+                id: "c-10",
+                text: "Where is that jacket from?",
+                from: { id: "fan-2", username: "alex" },
+                media: { id: "media-1" },
+              },
+            },
+            {
+              field: "comments",
+              value: {
+                id: "c-11",
+                parent_id: "c-10",
+                text: "Linked in bio!",
+                from: { id: "ig-creator", username: "creator" },
+                media: { id: "media-1" },
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(events).toEqual([
+      {
+        accountId: "ig-creator",
+        commentId: "c-10",
+        parentId: undefined,
+        mediaId: "media-1",
+        authorId: "fan-2",
+        authorUsername: "alex",
+        text: "Where is that jacket from?",
+        sentAt: new Date(1700000000 * 1000).toISOString(),
+      },
+      {
+        accountId: "ig-creator",
+        commentId: "c-11",
+        parentId: "c-10",
+        mediaId: "media-1",
+        authorId: "ig-creator",
+        authorUsername: "creator",
+        text: "Linked in bio!",
+        sentAt: new Date(1700000000 * 1000).toISOString(),
+      },
+    ]);
   });
 });

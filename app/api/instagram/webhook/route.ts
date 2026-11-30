@@ -4,11 +4,16 @@ import { instagramConfig } from "@/lib/instagram/config";
 import {
   messageBody,
   redactUnsentMessage,
+  storeIncomingComment,
   storeIncomingMessage,
   triageInstagramThreads,
 } from "@/lib/instagram/inbox";
 import { instagram } from "@/lib/instagram/meta";
-import { parseEvents, validSignature } from "@/lib/instagram/webhook";
+import {
+  parseCommentEvents,
+  parseEvents,
+  validSignature,
+} from "@/lib/instagram/webhook";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const maxBodyBytes = 1024 * 1024;
@@ -107,6 +112,26 @@ export async function POST(request: Request) {
         },
       );
       if (!event.outbound) pendingTriage.add(id);
+    }
+    for (const comment of parseCommentEvents(payload)) {
+      const result = await admin
+        .from("social_accounts")
+        .select("id, external_id, handle")
+        .eq("platform", "instagram")
+        .eq("external_id", comment.accountId)
+        .maybeSingle();
+      if (result.error) throw result.error;
+      if (!result.data) continue;
+      const id = await storeIncomingComment(result.data, {
+        id: comment.commentId,
+        parentId: comment.parentId,
+        mediaId: comment.mediaId,
+        text: comment.text,
+        authorId: comment.authorId,
+        authorUsername: comment.authorUsername,
+        sentAt: comment.sentAt,
+      });
+      if (id) pendingTriage.add(id);
     }
     if (pendingTriage.size) after(() => triageInstagramThreads(pendingTriage));
   } catch {

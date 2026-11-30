@@ -25,12 +25,62 @@ const messaging = z.object({
     .optional(),
 });
 
+const commentChange = z.object({
+  field: z.literal("comments"),
+  value: z.object({
+    id: z.string().min(1),
+    text: z.string().optional(),
+    parent_id: z.string().min(1).optional(),
+    from: z
+      .object({
+        id: z.string().min(1),
+        username: z.string().optional(),
+      })
+      .optional(),
+    media: z.object({ id: z.string().min(1) }).optional(),
+  }),
+});
+
 const envelope = z.object({
   object: z.literal("instagram"),
   entry: z.array(
-    z.object({ id: z.string(), messaging: z.array(z.unknown()).optional() }),
+    z.object({
+      id: z.string(),
+      time: z.number().int().nonnegative().max(8.64e15).optional(),
+      messaging: z.array(z.unknown()).optional(),
+      changes: z.array(z.unknown()).optional(),
+    }),
   ),
 });
+
+export function parseCommentEvents(payload: unknown) {
+  const event = envelope.safeParse(payload);
+  if (!event.success) return [];
+  return event.data.entry.flatMap((entry) =>
+    (entry.changes ?? []).flatMap((candidate) => {
+      const parsed = commentChange.safeParse(candidate);
+      if (!parsed.success) return [];
+      const { value } = parsed.data;
+      const sentAt = entry.time
+        ? new Date(
+            entry.time > 1e12 ? entry.time : entry.time * 1000,
+          ).toISOString()
+        : new Date().toISOString();
+      return [
+        {
+          accountId: entry.id,
+          commentId: value.id,
+          parentId: value.parent_id,
+          mediaId: value.media?.id,
+          authorId: value.from?.id,
+          authorUsername: value.from?.username,
+          text: value.text,
+          sentAt,
+        },
+      ];
+    }),
+  );
+}
 
 export function parseEvents(payload: unknown) {
   const event = envelope.safeParse(payload);
