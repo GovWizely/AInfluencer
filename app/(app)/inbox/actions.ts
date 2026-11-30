@@ -18,6 +18,9 @@ import {
 } from "@/lib/instagram/replies";
 import { readAccountCredentials } from "@/lib/social/credentials";
 import { createClient } from "@/lib/supabase/server";
+import { youtubeConfig } from "@/lib/youtube/config";
+import { YouTubeReconnectError } from "@/lib/youtube/google";
+import { storeYouTubeComments, youtubeForAccount } from "@/lib/youtube/inbox";
 
 export type ReplyFormState = {
   error: string | null;
@@ -42,14 +45,17 @@ export async function sendReply(
   const { data: conversation } = await supabase
     .from("conversations")
     .select(
-      "id, participant_external_id, last_inbound_at, account:social_accounts!inner(id, external_id, platform)",
+      "id, external_id, participant_external_id, last_inbound_at, account:social_accounts!inner(id, external_id, platform)",
     )
     .eq("id", parsed.data.conversationId)
     .maybeSingle();
   if (!conversation)
     return { error: "We couldn't find this conversation.", body };
 
-  if (conversation.account.platform !== "instagram") {
+  if (
+    conversation.account.platform !== "instagram" &&
+    conversation.account.platform !== "youtube"
+  ) {
     return {
       error: "Replies aren't available here for this account yet.",
       body,
@@ -57,6 +63,45 @@ export async function sendReply(
   }
 
   if (!isDemoAccount(conversation.account.external_id)) {
+    if (conversation.account.platform === "youtube") {
+      const config = youtubeConfig();
+      if (!config)
+        return {
+          error:
+            "Replies aren't available here right now. Try replying on YouTube.",
+          body,
+        };
+      let sent;
+      try {
+        const api = await youtubeForAccount(conversation.account.id, config);
+        sent = await api.reply(conversation.external_id, parsed.data.body);
+      } catch (error) {
+        return {
+          error:
+            error instanceof YouTubeReconnectError
+              ? "Connect your YouTube channel again from the inbox to send a reply."
+              : "We couldn't send your reply. Check the comment on YouTube before trying again.",
+          body,
+        };
+      }
+      try {
+        await storeYouTubeComments(conversation.id, [
+          {
+            external_id: sent.id,
+            direction: "outbound",
+            sent_by: "creator",
+            body: parsed.data.body,
+            sent_at: sent.snippet.publishedAt,
+          },
+        ]);
+      } catch {
+        return {
+          error: "Your reply was posted on YouTube but isn't visible here yet.",
+        };
+      }
+      refresh();
+      return { error: null, sentAt: Date.now() };
+    }
     if (!replyWindowOpen(conversation.last_inbound_at))
       return { error: closedWindowMessage, body };
     const config = instagramConfig();

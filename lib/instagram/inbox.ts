@@ -1,6 +1,6 @@
 import "server-only";
 
-import { triageConfig } from "@/lib/env";
+import { triageConfig } from "@/lib/inbox/triage-config.mjs";
 import { triageConversation } from "@/lib/inbox/triage.mjs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TablesInsert } from "@/lib/supabase/database.types";

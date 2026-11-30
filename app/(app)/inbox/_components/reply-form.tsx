@@ -11,6 +11,7 @@ type ReplyFormProps = {
   action: (prev: ReplyFormState, formData: FormData) => Promise<ReplyFormState>;
   participant: string;
   demo: boolean;
+  youtube?: boolean;
   replyUntil?: number;
 };
 
@@ -20,6 +21,7 @@ export function ReplyForm({
   action,
   participant,
   demo,
+  youtube,
   replyUntil,
 }: ReplyFormProps) {
   const [state, formAction, pending] = useActionState(action, initialState);
@@ -63,7 +65,9 @@ export function ReplyForm({
               ? closedWindowMessage
               : demo
                 ? "This is a sample conversation. Replies stay here."
-                : "Your reply will be sent on Instagram."}
+                : youtube
+                  ? "Your reply will be posted publicly on YouTube."
+                  : "Your reply will be sent on Instagram."}
           </p>
         )}
         <button

@@ -51,8 +51,9 @@ async function Conversation({
   const name =
     conversation.participant_name || `@${conversation.participant_handle}`;
   const demo = isDemoAccount(conversation.account.external_id);
+  const youtube = conversation.account.platform === "youtube";
   const replyUntil =
-    !demo && conversation.last_inbound_at
+    !demo && !youtube && conversation.last_inbound_at
       ? Date.parse(conversation.last_inbound_at) + replyWindowMs
       : undefined;
 
@@ -64,7 +65,8 @@ async function Conversation({
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold">{name}</h1>
         <p className="text-sm text-neutral-500">
-          @{conversation.participant_handle} · to @{conversation.account.handle}
+          {youtube ? "YouTube comment" : `@${conversation.participant_handle}`}{" "}
+          · to @{conversation.account.handle}
         </p>
       </header>
 
@@ -89,7 +91,10 @@ async function Conversation({
         />
       </section>
 
-      <ol className="flex flex-col gap-3" aria-label="Messages">
+      <ol
+        className="flex flex-col gap-3"
+        aria-label={youtube ? "Comments" : "Messages"}
+      >
         {conversation.messages.map((m) => {
           const outbound = m.direction === "outbound";
           return (
@@ -107,7 +112,7 @@ async function Conversation({
                 {m.body}
               </p>
               <span className="text-xs text-neutral-500">
-                {outbound ? "You" : name} ·{" "}
+                {outbound ? "You" : youtube ? "Viewer" : name} ·{" "}
                 <time dateTime={m.sent_at}>
                   {formatRelativeTime(m.sent_at)}
                 </time>
@@ -117,12 +122,13 @@ async function Conversation({
         })}
       </ol>
 
-      {demo || replyWindowOpen(conversation.last_inbound_at) ? (
+      {demo || youtube || replyWindowOpen(conversation.last_inbound_at) ? (
         <ReplyForm
           key={replyUntil}
           action={sendReply.bind(null, conversation.id)}
           participant={name}
           demo={demo}
+          youtube={youtube}
           replyUntil={replyUntil}
         />
       ) : (

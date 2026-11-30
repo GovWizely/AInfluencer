@@ -204,6 +204,7 @@ export type Database = {
           is_unsent: boolean;
           sent_at: string;
           sent_by: string;
+          source_updated_at: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -215,6 +216,7 @@ export type Database = {
           is_unsent?: boolean;
           sent_at?: string;
           sent_by: string;
+          source_updated_at?: string | null;
         };
         Update: {
           body?: string;
@@ -225,6 +227,7 @@ export type Database = {
           is_unsent?: boolean;
           sent_at?: string;
           sent_by?: string;
+          source_updated_at?: string | null;
         };
         Relationships: [
           {
@@ -357,6 +360,19 @@ export type Database = {
         };
         Returns: string;
       };
+      connect_youtube: {
+        Args: {
+          channel_handle: string;
+          channel_id: string;
+          channel_name: string;
+          creator_id: string;
+          credential: string;
+          expiration: string;
+          refresh_credential: string;
+          subscriber_count: number;
+        };
+        Returns: string;
+      };
       move_inbox_conversation: {
         Args: {
           target_category: Database["public"]["Enums"]["inbox_category"];
@@ -369,6 +385,7 @@ export type Database = {
         Args: { target_conversation_id: string };
         Returns: boolean;
       };
+      store_youtube_comments: { Args: { comments: Json }; Returns: undefined };
     };
     Enums: {
       inbox_category: "sales_lead" | "follow_up" | "low_priority" | "spam";

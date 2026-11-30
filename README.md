@@ -1,6 +1,6 @@
 # AInfluencer
 
-Next.js 16 + Supabase app with email sign-in and a unified inbox for Instagram messages.
+Next.js 16 + Supabase app with email sign-in and a unified inbox for Instagram messages and YouTube comments.
 
 ## Requirements
 
@@ -24,7 +24,7 @@ After changing migrations, run `pnpm supabase:reset` and `pnpm supabase:types`.
 
 ### Demo inbox data
 
-In local development, if Instagram is not configured, sign in with a new email, enter an Instagram handle, and choose **Open sample inbox**. This loads synthetic conversations for that handle; it neither looks up a real profile nor contacts Instagram. Outside local development, an unconfigured deployment shows a coming-soon message.
+In local development, if Instagram or YouTube is not configured, sign in with a new email, enter a handle for that platform, and choose **Open sample inbox**. This loads synthetic Instagram conversations or YouTube comments for that handle without contacting the platform. Outside local development, an unconfigured deployment shows a coming-soon message.
 
 ```bash
 pnpm seed:demo --email you@example.com
@@ -33,6 +33,12 @@ pnpm seed:demo --email you@example.com
 The command loads 5 anonymized Instagram creators (posts plus synthetic DMs) from `supabase/fixtures/demo-instagram.json` under that login, creating the user if needed. It only runs against local Supabase and is safe to re-run. Replies to sample conversations are stored locally and never sent to Instagram.
 
 The fixture was generated once with `node scripts/build-demo-fixture.mjs <dataset.json>` from a scraped profile dataset. The raw dataset contains real accounts; don't commit it.
+
+### YouTube integration
+
+Follow the [Google Cloud setup guide](docs/youtube-setup.md) to enable YouTube Data API v3 and create the Google sign-in screen and web credentials. The app requests `https://www.googleapis.com/auth/youtube.force-ssl` to read comments and post public replies after the creator chooses the channel that matches their handle.
+
+The inbox imports the latest 50 published comment threads and the replies YouTube includes with those threads; it does not import DMs or a channel's full comment history. Choose **Check for new YouTube comments** to import the latest comments again. If access is revoked or expires, reconnect the channel from the inbox.
 
 ### Instagram integration
 
@@ -45,9 +51,9 @@ The app fetches the profile only after consent. It imports up to the 20 latest m
 
 ### Inbox triage
 
-Demo seeding, Instagram imports, and incoming messages classify threads as spam, sales leads (buying, booking or paid partnerships), follow up (at least four incoming messages), or low priority, in that precedence. Only incoming messages count toward traffic. A creator's **Move to** choice takes precedence over automatic sorting and is never changed by new messages.
+Demo seeding, Instagram imports and incoming messages, and YouTube comment imports classify threads as spam, sales leads (buying, booking or paid partnerships), follow up (at least four incoming messages or comments), or low priority, in that precedence. Only incoming messages and comments count toward traffic. A creator's **Move to** choice takes precedence over automatic sorting.
 
-By default triage uses local keyword rules. To enable Claude classification for live messages, set the server-only `ANTHROPIC_API_KEY` (model defaults to `claude-haiku-5-5`; override with `TRIAGE_MODEL`). This sends up to eight recent incoming message excerpts to Anthropic. The sample inbox uses only local rules, and if Anthropic is unavailable, live triage falls back to rules.
+By default triage uses local keyword rules. To enable Claude classification for live messages and comments, set the server-only `ANTHROPIC_API_KEY` (model defaults to `claude-haiku-5-5`; override with `TRIAGE_MODEL`). This sends up to eight recent incoming message or comment excerpts to Anthropic. The sample inbox uses only local rules, and if Anthropic is unavailable, live triage falls back to rules.
 
 Run `pnpm triage` with the server's Supabase environment to classify existing or pending conversations. Run `pnpm triage:eval` to score the rules against the labeled demo fixture without making network calls.
 

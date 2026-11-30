@@ -26,15 +26,20 @@ export async function saveAccountCredentials(
   accountId: string,
   credentials: Pick<SocialCredentials, "accessToken"> &
     Partial<Omit<SocialCredentials, "accessToken">>,
+  expectedExpiry?: string | null,
 ): Promise<void> {
-  const { error } = await createAdminClient()
-    .from("account_credentials")
-    .upsert({
-      account_id: accountId,
-      access_token: credentials.accessToken,
-      refresh_token: credentials.refreshToken ?? null,
-      expires_at: credentials.expiresAt ?? null,
-    });
+  const store = createAdminClient().from("account_credentials");
+  const values = {
+    access_token: credentials.accessToken,
+    refresh_token: credentials.refreshToken ?? null,
+    expires_at: credentials.expiresAt ?? null,
+  };
+  const update = () => store.update(values).eq("account_id", accountId);
+  const { error } = await (expectedExpiry === undefined
+    ? store.upsert({ account_id: accountId, ...values })
+    : expectedExpiry === null
+      ? update().is("expires_at", null)
+      : update().eq("expires_at", expectedExpiry));
   if (error) throw error;
 }
 

@@ -11,7 +11,7 @@ export async function listAccounts() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("social_accounts")
-    .select("id, handle, display_name, followers, external_id")
+    .select("id, handle, display_name, followers, external_id, platform")
     .order("followers", { ascending: false });
   if (error) throw new Error(`Failed to load accounts: ${error.message}`);
   return data;
@@ -23,7 +23,7 @@ export async function listConversations({
   category,
 }: {
   accountId?: string;
-  platform?: "instagram";
+  platform?: "instagram" | "youtube";
   category?: InboxCategory | "unsorted";
 } = {}) {
   const supabase = await createClient();
@@ -76,7 +76,7 @@ export async function getConversation(id: string) {
   const { data, error } = await supabase
     .from("conversations")
     .select(
-      "id, participant_handle, participant_name, last_inbound_at, read_at, category, triage_reason, account:social_accounts!inner(id, handle, display_name, external_id), messages(id, direction, sent_by, body, sent_at)",
+      "id, participant_handle, participant_name, last_inbound_at, read_at, category, triage_reason, account:social_accounts!inner(id, handle, display_name, external_id, platform), messages(id, direction, sent_by, body, sent_at)",
     )
     .eq("id", id)
     .order("sent_at", { referencedTable: "messages", ascending: false })

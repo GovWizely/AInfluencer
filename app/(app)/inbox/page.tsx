@@ -8,6 +8,7 @@ import {
   categorySchema,
 } from "@/lib/inbox/categories.mjs";
 import {
+  avatarInitial,
   formatFollowers,
   formatRelativeTime,
   isUnread,
@@ -15,8 +16,20 @@ import {
 import { listAccounts, listConversations } from "@/lib/inbox/queries";
 import { accountFilterSchema } from "@/lib/inbox/schemas";
 import { isDemoAccount } from "@/lib/instagram/replies";
+import { youtubeConfig } from "@/lib/youtube/config";
 
 import { InstagramOnboarding } from "./_components/instagram-onboarding";
+import { YouTubeOnboarding } from "./_components/youtube-onboarding";
+import { refreshYouTubeComments } from "./youtube-connect";
+
+const platforms = { instagram: "Instagram", youtube: "YouTube" };
+type Platform = keyof typeof platforms;
+
+function platformLabel(platform: string) {
+  return Object.hasOwn(platforms, platform)
+    ? platforms[platform as Platform]
+    : platform;
+}
 
 export const metadata = { title: "Inbox · AInfluencer" };
 
@@ -37,8 +50,17 @@ async function Inbox({
   searchParams,
 }: Pick<PageProps<"/inbox">, "searchParams">) {
   await requireUser();
-  const { account, category, platform, instagram, handle } = await searchParams;
-  const platformFilter = platform === "instagram" ? platform : undefined;
+  const {
+    account,
+    category,
+    platform,
+    instagram,
+    handle,
+    youtube,
+    youtubeHandle,
+  } = await searchParams;
+  const platformFilter =
+    platform === "instagram" || platform === "youtube" ? platform : undefined;
   const categoryFilter =
     category === "unsorted"
       ? category
@@ -49,16 +71,39 @@ async function Inbox({
 
   const accounts = await listAccounts();
   const onboarding = (
-    <InstagramOnboarding
-      empty={!accounts.length}
-      status={instagram}
-      handle={handle}
-      hasDemo={accounts.some((account) => isDemoAccount(account.external_id))}
-    />
+    <>
+      <InstagramOnboarding
+        empty={!accounts.length}
+        status={instagram}
+        handle={handle}
+        hasDemo={accounts.some(
+          (a) => a.platform === "instagram" && isDemoAccount(a.external_id),
+        )}
+      />
+      <YouTubeOnboarding
+        empty={!accounts.length}
+        status={youtube}
+        handle={youtubeHandle}
+        hasDemo={accounts.some(
+          (a) => a.platform === "youtube" && isDemoAccount(a.external_id),
+        )}
+      />
+    </>
   );
   if (accounts.length === 0) return onboarding;
 
-  const selected = accounts.find((a) => a.id === accountId);
+  const visibleAccounts = accounts.filter(
+    (a) => !platformFilter || a.platform === platformFilter,
+  );
+  const selected = visibleAccounts.find((a) => a.id === accountId);
+  const refreshable = youtubeConfig()
+    ? visibleAccounts.filter(
+        (a) =>
+          a.platform === "youtube" &&
+          !isDemoAccount(a.external_id) &&
+          (!selected || selected.id === a.id),
+      )
+    : [];
   const conversations = await listConversations({
     accountId: selected?.id,
     platform: platformFilter,
@@ -98,11 +143,18 @@ async function Inbox({
           active={!platformFilter}
           label="All platforms"
         />
-        <FilterChip
-          href={filterHref({ platform: "instagram" })}
-          active={!!platformFilter}
-          label="Instagram"
-        />
+        {(Object.keys(platforms) as Platform[]).map((platform) => (
+          <FilterChip
+            key={platform}
+            href={filterHref({
+              platform,
+              account:
+                selected?.platform === platform ? selected.id : undefined,
+            })}
+            active={platformFilter === platform}
+            label={platforms[platform]}
+          />
+        ))}
       </nav>
       <nav aria-label="Filter by account" className="flex flex-wrap gap-2">
         <FilterChip
@@ -110,13 +162,19 @@ async function Inbox({
           active={!selected}
           label="All accounts"
         />
-        {accounts.map((a) => (
+        {visibleAccounts.map((a) => (
           <FilterChip
             key={a.id}
             href={filterHref({ account: a.id })}
             active={selected?.id === a.id}
             label={`@${a.handle}`}
-            detail={formatFollowers(a.followers)}
+            detail={[
+              !platformFilter && platformLabel(a.platform),
+              (a.platform !== "youtube" || a.followers > 0) &&
+                formatFollowers(a.followers),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           />
         ))}
       </nav>
@@ -140,6 +198,15 @@ async function Inbox({
           label="Unsorted"
         />
       </nav>
+
+      {refreshable.map((a) => (
+        <form key={a.id} action={refreshYouTubeComments}>
+          <input type="hidden" name="account" value={a.id} />
+          <button type="submit" className="text-sm font-medium underline">
+            Check for new YouTube comments for @{a.handle}
+          </button>
+        </form>
+      ))}
 
       {!conversations.length ? (
         <p className="rounded-md border border-dashed border-neutral-300 p-6 text-center text-neutral-500 dark:border-neutral-700">
@@ -197,15 +264,17 @@ function ConversationList({
                 aria-hidden
                 className="mt-1 flex size-9 shrink-0 items-center justify-center rounded-full bg-neutral-200 text-sm font-medium uppercase dark:bg-neutral-800"
               >
-                {c.participant_handle.slice(0, 1)}
+                {avatarInitial(name)}
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className={`truncate ${unread ? "font-semibold" : ""}`}>
                     {name}{" "}
-                    <span className="font-normal text-neutral-500">
-                      @{c.participant_handle}
-                    </span>
+                    {c.account.platform !== "youtube" ? (
+                      <span className="font-normal text-neutral-500">
+                        @{c.participant_handle}
+                      </span>
+                    ) : null}
                   </span>
                   {c.last_message_at ? (
                     <time
@@ -232,6 +301,11 @@ function ConversationList({
                   <span className="rounded-full bg-neutral-100 px-2 py-0.5 dark:bg-neutral-800">
                     {c.category ? categoryLabels[c.category] : "Unsorted"}
                   </span>
+                  {c.account.platform === "youtube" ? (
+                    <span>YouTube comment</span>
+                  ) : showAccount ? (
+                    <span>{platformLabel(c.account.platform)}</span>
+                  ) : null}
                   {showAccount ? <span>to @{c.account.handle}</span> : null}
                 </span>
               </span>
