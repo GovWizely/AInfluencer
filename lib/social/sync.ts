@@ -40,6 +40,7 @@ const minuteMs = 60_000;
 const maxBackoffMs = 24 * 60 * minuteMs;
 // Instagram long-lived tokens last 60 days and can be renewed once a day old.
 const instagramRenewWithinMs = 30 * 24 * 60 * minuteMs;
+const instagramCatchUp = { maxThreads: 25, perThread: 5 };
 
 export function classifySyncError(error: unknown): SyncOutcome {
   if (error instanceof SocialRateLimitError)
@@ -91,8 +92,10 @@ async function syncInstagram(account: SyncAccount) {
     token = renewed.token;
   }
   const api = instagram(config, token, account.external_id);
-  await importMessages(account, api);
+  // Webhooks deliver new DMs; the scheduled pass is a bounded catch-up of the
+  // most recent threads so paced requests fit in one run.
   await importInstagramComments(account, api);
+  await importMessages(account, api, instagramCatchUp);
   return true;
 }
 
@@ -139,10 +142,18 @@ const syncers: Record<
 export async function syncAccount(account: SyncAccount): Promise<SyncOutcome> {
   const sync = syncers[account.platform as SocialPlatform];
   if (!sync) return { status: "skipped" };
+  const before = await readAccountCredentials(account.id).catch(() => null);
   try {
     return (await sync(account)) ? { status: "ok" } : { status: "skipped" };
   } catch (error) {
-    return classifySyncError(error);
+    const outcome = classifySyncError(error);
+    if (outcome.status !== "reconnect") return outcome;
+    // A token saved mid-sync (an owner reconnecting, or a renewal) means the
+    // failure may be stale; retry instead of waiting for another reconnect.
+    const after = await readAccountCredentials(account.id).catch(() => null);
+    return after && after.accessToken !== before?.accessToken
+      ? { status: "failed" }
+      : outcome;
   }
 }
 

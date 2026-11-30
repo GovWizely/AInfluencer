@@ -7,7 +7,10 @@ import {
   readAccountCredentials,
   saveAccountCredentials,
 } from "@/lib/social/credentials";
-import { SocialRateLimitError } from "@/lib/social/errors";
+import {
+  SocialRateLimitError,
+  SocialReconnectError,
+} from "@/lib/social/errors";
 import { recordSyncOutcome, syncAccount } from "@/lib/social/sync";
 
 const { importMessages, importInstagramComments, refreshAccessToken } =
@@ -146,9 +149,11 @@ describe("scheduled account sync", () => {
 
     expect(outcome).toEqual({ status: "ok" });
     expect(refreshAccessToken).toHaveBeenCalledWith("old-token");
-    expect(importMessages).toHaveBeenCalledWith(account, {
-      token: "new-token",
-    });
+    expect(importMessages).toHaveBeenCalledWith(
+      account,
+      { token: "new-token" },
+      { maxThreads: 25, perThread: 5 },
+    );
     expect(importInstagramComments).toHaveBeenCalled();
     expect(await readAccountCredentials(account.id)).toMatchObject({
       accessToken: "new-token",
@@ -188,6 +193,29 @@ describe("scheduled account sync", () => {
     expect(Date.parse(limited.next_sync_at!)).toBeGreaterThan(
       Date.now() + 110 * 60_000,
     );
+  });
+
+  it("retries instead of parking when the sign-in changes mid-sync", async () => {
+    const account = await connect();
+    ours.add(account.id);
+    const expiresAt = new Date(Date.now() + 50 * day).toISOString();
+    await saveAccountCredentials(account.id, {
+      accessToken: "revoked",
+      expiresAt,
+    });
+    importMessages.mockImplementationOnce(async () => {
+      await saveAccountCredentials(account.id, {
+        accessToken: "reconnected",
+        expiresAt,
+      });
+      throw new SocialReconnectError();
+    });
+
+    const outcome = await syncAccount(account);
+    await recordSyncOutcome(account, outcome);
+
+    expect(outcome).toEqual({ status: "failed" });
+    expect((await state(account.id)).next_sync_at).not.toBeNull();
   });
 
   it("stops at expired sign-ins and resumes after reconnecting", async () => {
