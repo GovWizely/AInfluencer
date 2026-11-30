@@ -37,3 +37,10 @@ export function formatFollowers(count: number) {
     maximumFractionDigits: 1,
   }).format(count);
 }
+
+export const platformLabels: Record<string, string> = {
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  youtube: "YouTube",
+  facebook: "Facebook",
+};

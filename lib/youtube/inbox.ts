@@ -80,6 +80,7 @@ async function storeThreads(
         participant_handle: thread.participant_handle,
         participant_name: thread.participant_name,
         account_id: accountId,
+        kind: "comment",
       })),
       { onConflict: "account_id,external_id" },
     )

@@ -25,6 +25,16 @@ const { getCurrentUser, createClient } = vi.hoisted(() => ({
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/session", () => ({ getCurrentUser }));
+vi.mock("@/lib/env", async () => {
+  const { publishableKey, supabaseUrl } = await import("./helpers");
+  return {
+    publicEnv: {
+      NEXT_PUBLIC_SUPABASE_URL: supabaseUrl,
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publishableKey,
+    },
+    triageConfig: () => ({}),
+  };
+});
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => admin,
@@ -169,7 +179,7 @@ describe("social account settings RLS", () => {
 
     await expect(sendReply(thread.id, { error: null }, form)).resolves.toEqual({
       body: "A reply",
-      error: "Replies aren't available here for this account yet.",
+      error: "Replies aren't available here right now. Try replying on TikTok.",
     });
   });
 

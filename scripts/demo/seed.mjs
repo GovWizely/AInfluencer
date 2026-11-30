@@ -27,7 +27,7 @@ export async function seedDemo(
         .upsert(
           {
             owner_id: ownerId,
-            platform: "instagram",
+            platform: account.platform ?? "instagram",
             external_id: `demo:${ownerId}:${account.key}`,
             handle: account.handle,
             display_name: account.display_name,
@@ -41,21 +41,26 @@ export async function seedDemo(
     );
     summary.accounts++;
 
+    const postIds = new Map();
     if (account.posts.length > 0) {
-      must(
-        await admin.from("posts").upsert(
-          account.posts.map((post) => ({
-            account_id: row.id,
-            external_id: post.key,
-            caption: post.caption,
-            posted_at: new Date(now - post.days_ago * DAY).toISOString(),
-            like_count: post.like_count,
-            comment_count: post.comment_count,
-          })),
-          { onConflict: "account_id,external_id" },
-        ),
+      const posts = must(
+        await admin
+          .from("posts")
+          .upsert(
+            account.posts.map((post) => ({
+              account_id: row.id,
+              external_id: post.key,
+              caption: post.caption,
+              posted_at: new Date(now - post.days_ago * DAY).toISOString(),
+              like_count: post.like_count,
+              comment_count: post.comment_count,
+            })),
+            { onConflict: "account_id,external_id" },
+          )
+          .select("id, external_id"),
         `posts for ${account.handle}`,
       );
+      for (const post of posts) postIds.set(post.external_id, post.id);
       summary.posts += account.posts.length;
     }
 
@@ -72,6 +77,8 @@ export async function seedDemo(
               external_id: conversation.key,
               participant_handle: conversation.participant_handle,
               participant_name: conversation.participant_name,
+              kind: conversation.kind ?? "message",
+              post_id: postIds.get(conversation.post_key) ?? null,
               read_at: conversation.read
                 ? new Date(now - latest * MINUTE).toISOString()
                 : null,

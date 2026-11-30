@@ -5,7 +5,11 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth/session";
 import { categoryLabels } from "@/lib/inbox/categories.mjs";
-import { formatRelativeTime, isUnread } from "@/lib/inbox/format";
+import {
+  formatRelativeTime,
+  isUnread,
+  platformLabels,
+} from "@/lib/inbox/format";
 import { getConversation } from "@/lib/inbox/queries";
 import {
   closedWindowMessage,
@@ -52,8 +56,10 @@ async function Conversation({
     conversation.participant_name || `@${conversation.participant_handle}`;
   const demo = isDemoAccount(conversation.account.external_id);
   const youtube = conversation.account.platform === "youtube";
+  const comment = youtube || conversation.kind === "comment";
+  const platform = platformLabels[conversation.account.platform] ?? "Instagram";
   const replyUntil =
-    !demo && !youtube && conversation.last_inbound_at
+    !demo && !comment && conversation.last_inbound_at
       ? Date.parse(conversation.last_inbound_at) + replyWindowMs
       : undefined;
 
@@ -68,6 +74,14 @@ async function Conversation({
           {youtube ? "YouTube comment" : `@${conversation.participant_handle}`}{" "}
           · to @{conversation.account.handle}
         </p>
+        {comment ? (
+          <p className="text-sm text-neutral-500">
+            Comment on your video
+            {conversation.post?.caption
+              ? `: “${conversation.post.caption}”`
+              : ""}
+          </p>
+        ) : null}
       </header>
 
       <section
@@ -93,7 +107,7 @@ async function Conversation({
 
       <ol
         className="flex flex-col gap-3"
-        aria-label={youtube ? "Comments" : "Messages"}
+        aria-label={comment ? "Comments" : "Messages"}
       >
         {conversation.messages.map((m) => {
           const outbound = m.direction === "outbound";
@@ -122,13 +136,14 @@ async function Conversation({
         })}
       </ol>
 
-      {demo || youtube || replyWindowOpen(conversation.last_inbound_at) ? (
+      {demo || comment || replyWindowOpen(conversation.last_inbound_at) ? (
         <ReplyForm
           key={replyUntil}
           action={sendReply.bind(null, conversation.id)}
           participant={name}
           demo={demo}
-          youtube={youtube}
+          platform={platform}
+          comment={comment}
           replyUntil={replyUntil}
         />
       ) : (

@@ -21,6 +21,8 @@ import { createClient } from "@/lib/supabase/server";
 import { youtubeConfig } from "@/lib/youtube/config";
 import { YouTubeReconnectError } from "@/lib/youtube/google";
 import { storeYouTubeComments, youtubeForAccount } from "@/lib/youtube/inbox";
+import { tiktokConfig } from "@/lib/tiktok/config";
+import { tiktokSession } from "@/lib/tiktok/inbox";
 
 export type ReplyFormState = {
   error: string | null;
@@ -45,7 +47,7 @@ export async function sendReply(
   const { data: conversation } = await supabase
     .from("conversations")
     .select(
-      "id, external_id, participant_external_id, last_inbound_at, account:social_accounts!inner(id, external_id, platform)",
+      "id, kind, external_id, participant_external_id, last_inbound_at, post:posts(external_id), account:social_accounts!inner(id, external_id, platform)",
     )
     .eq("id", parsed.data.conversationId)
     .maybeSingle();
@@ -53,8 +55,55 @@ export async function sendReply(
     return { error: "We couldn't find this conversation.", body };
 
   if (
+    !isDemoAccount(conversation.account.external_id) &&
+    conversation.account.platform === "tiktok"
+  ) {
+    const config = tiktokConfig();
+    if (!config || conversation.kind !== "comment" || !conversation.post) {
+      return {
+        error:
+          "Replies aren't available here right now. Try replying on TikTok.",
+        body,
+      };
+    }
+    let sent;
+    try {
+      const api = await tiktokSession(config, conversation.account);
+      sent = await api.reply(
+        conversation.post.external_id,
+        conversation.external_id,
+        parsed.data.body,
+      );
+    } catch {
+      return {
+        error:
+          "We couldn't post your reply. Check the comment on TikTok, or connect TikTok again from the inbox.",
+        body,
+      };
+    }
+    try {
+      await storeMessages(conversation.id, [
+        {
+          external_id: sent,
+          direction: "outbound",
+          sent_by: "creator",
+          body: parsed.data.body,
+          sent_at: new Date().toISOString(),
+        },
+      ]);
+    } catch {
+      return {
+        error: "Your reply was posted on TikTok but isn't visible here yet.",
+      };
+    }
+    refresh();
+    return { error: null, sentAt: Date.now() };
+  }
+
+  if (
     conversation.account.platform !== "instagram" &&
-    conversation.account.platform !== "youtube"
+    conversation.account.platform !== "youtube" &&
+    !isDemoAccount(conversation.account.external_id)
   ) {
     return {
       error: "Replies aren't available here for this account yet.",
