@@ -2,6 +2,12 @@ import "server-only";
 
 import { z } from "zod";
 
+import {
+  isMetaRateLimit,
+  retryAfterMs,
+  SocialRateLimitError,
+} from "@/lib/social/errors";
+
 import type { InstagramConfig } from "./config";
 
 const graph = "https://graph.instagram.com";
@@ -124,6 +130,10 @@ async function request<T>(url: URL, schema: z.ZodType<T>, init?: RequestInit) {
     const payload = await response.json().catch(() => null);
     const code =
       typeof payload?.error?.code === "number" ? payload.error.code : undefined;
+    if (isMetaRateLimit(response.status, code))
+      throw new SocialRateLimitError(
+        retryAfterMs(response.headers.get("retry-after")),
+      );
     throw new InstagramRequestError(response.status, code);
   }
   return schema.parse(await response.json());

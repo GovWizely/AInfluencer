@@ -2,6 +2,13 @@ import "server-only";
 
 import { z } from "zod";
 
+import {
+  isMetaRateLimit,
+  retryAfterMs,
+  SocialRateLimitError,
+  SocialReconnectError,
+} from "@/lib/social/errors";
+
 import type { FacebookConfig } from "./config";
 
 const graph = "https://graph.facebook.com";
@@ -85,8 +92,18 @@ async function request<T>(url: URL, schema: z.ZodType<T>, init?: RequestInit) {
     signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
     redirect: "error",
   });
-  if (!response.ok)
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const code =
+      typeof payload?.error?.code === "number" ? payload.error.code : undefined;
+    if (isMetaRateLimit(response.status, code))
+      throw new SocialRateLimitError(
+        retryAfterMs(response.headers.get("retry-after")),
+      );
+    if (response.status === 401 || code === 190)
+      throw new SocialReconnectError("Facebook access expired");
     throw new Error(`Facebook request failed (${response.status})`);
+  }
   return schema.parse(await response.json());
 }
 

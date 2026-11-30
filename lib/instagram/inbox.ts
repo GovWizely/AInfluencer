@@ -2,6 +2,7 @@ import "server-only";
 
 import { triageConfig } from "@/lib/inbox/triage-config.mjs";
 import { triageConversation } from "@/lib/inbox/triage.mjs";
+import { SocialRateLimitError } from "@/lib/social/errors";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TablesInsert } from "@/lib/supabase/database.types";
 
@@ -169,7 +170,8 @@ export async function importMessages(account: Account, api: Instagram) {
 
   try {
     for await (const thread of api.conversations()) {
-      const messages = await api.messages(thread.id).catch(() => {
+      const messages = await api.messages(thread.id).catch((err) => {
+        if (err instanceof SocialRateLimitError) throw err;
         partial = true;
         return [];
       });
@@ -318,7 +320,11 @@ export async function importInstagramComments(
       .single();
     if (error) throw error;
     const comments = await api.comments(post.id).catch((err) => {
-      if (isInstagramPermissionError(err)) throw err;
+      if (
+        isInstagramPermissionError(err) ||
+        err instanceof SocialRateLimitError
+      )
+        throw err;
       partial = true;
       return [];
     });

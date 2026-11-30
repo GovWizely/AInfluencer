@@ -1,6 +1,10 @@
 import "server-only";
 
 import { triageInstagramThreads } from "@/lib/instagram/inbox";
+import {
+  SocialRateLimitError,
+  SocialReconnectError,
+} from "@/lib/social/errors";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TablesInsert } from "@/lib/supabase/database.types";
 
@@ -94,7 +98,12 @@ export async function importFacebookComments(account: Account, api: Facebook) {
       .select("id")
       .single();
     if (error) throw error;
-    const comments = await api.comments(post.id).catch(() => {
+    const comments = await api.comments(post.id).catch((err) => {
+      if (
+        err instanceof SocialRateLimitError ||
+        err instanceof SocialReconnectError
+      )
+        throw err;
       partial = true;
       return [];
     });

@@ -2,6 +2,10 @@ import "server-only";
 
 import { storeMessages, triageInstagramThreads } from "@/lib/instagram/inbox";
 import {
+  SocialRateLimitError,
+  SocialReconnectError,
+} from "@/lib/social/errors";
+import {
   readAccountCredentials,
   saveAccountCredentials,
 } from "@/lib/social/credentials";
@@ -27,13 +31,14 @@ export function commentBody(text: string | null | undefined) {
 
 export async function tiktokSession(config: TikTokConfig, account: Account) {
   const credential = await readAccountCredentials(account.id);
-  if (!credential) throw new Error("TikTok isn't connected");
+  if (!credential) throw new SocialReconnectError("TikTok isn't connected");
   if (
     credential.expiresAt &&
     Date.parse(credential.expiresAt) - Date.now() > renewalMarginMs
   )
     return tiktok(credential.accessToken, account.external_id);
-  if (!credential.refreshToken) throw new Error("TikTok sign-in has expired");
+  if (!credential.refreshToken)
+    throw new SocialReconnectError("TikTok sign-in has expired");
   const renewed = await refreshCredential(config, credential.refreshToken);
   await saveAccountCredentials(account.id, {
     accessToken: renewed.token,
@@ -124,7 +129,8 @@ export async function importComments(
             stored.push(await storeComment(account, data.id, comment));
         }
       } catch (failure) {
-        if (signal?.aborted) throw failure;
+        if (signal?.aborted || failure instanceof SocialRateLimitError)
+          throw failure;
         partial = true;
       } finally {
         if (stored.length) sorting.push(triageInstagramThreads(stored));

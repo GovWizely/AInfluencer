@@ -2,11 +2,21 @@ import "server-only";
 
 import { z } from "zod";
 
+import {
+  retryAfterMs,
+  SocialRateLimitError,
+  SocialReconnectError,
+} from "@/lib/social/errors";
+
 import type { TikTokConfig } from "./config";
 
 const base = "https://business-api.tiktok.com/open_api/v1.3";
 const pageSize = 30;
 const recentVideos = 20;
+// TikTok API for Business: 40100 is "requests too frequent"; 40102, 40104 and
+// 40105 are expired, missing or invalid access tokens.
+const rateLimitCode = 40100;
+const reconnectCodes = new Set([40102, 40104, 40105]);
 
 const envelope = z.object({
   code: z.number(),
@@ -66,6 +76,13 @@ async function call(path: string, init: RequestInit = {}) {
     headers: { "Content-Type": "application/json", ...init.headers },
   });
   const body = envelope.safeParse(await response.json().catch(() => null));
+  const code = body.success ? body.data.code : undefined;
+  if (response.status === 429 || code === rateLimitCode)
+    throw new SocialRateLimitError(
+      retryAfterMs(response.headers.get("retry-after")),
+    );
+  if (code !== undefined && reconnectCodes.has(code))
+    throw new SocialReconnectError("TikTok sign-in has expired");
   if (!response.ok || !body.success || body.data.code !== 0)
     throw new Error("TikTok request failed");
   return body.data.data;
