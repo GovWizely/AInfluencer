@@ -9,7 +9,6 @@ import { facebook } from "@/lib/facebook/meta";
 import { admin, createUser, uniqueEmail } from "./helpers";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/inbox/triage-config.mjs", () => ({ triageConfig: () => ({}) }));
 vi.mock("@/lib/supabase/admin", async () => ({
   createAdminClient: () => admin,
 }));
@@ -17,6 +16,7 @@ vi.mock("@/lib/supabase/admin", async () => ({
 const users: string[] = [];
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   while (users.length) {
     const id = users.pop();
@@ -83,6 +83,7 @@ it("stores Facebook Page credentials server-only and blocks takeover or forged s
 });
 
 it("imports Facebook Page posts and comments into the unified inbox", async () => {
+  vi.stubEnv("ANTHROPIC_API_KEY", "");
   const { user, client } = await createUser(uniqueEmail("fb-import"));
   users.push(user.id);
   const pageId = uniqueEmail("fb-page-id");
@@ -203,13 +204,25 @@ it("imports Facebook Page posts and comments into the unified inbox", async () =
   ]);
 });
 
-it("seeds a local sample Facebook Page and replies stay local", async () => {
+it("classifies sample Facebook comments without calling Claude and keeps replies local", async () => {
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
   const { user, client } = await createUser(uniqueEmail("fb-sample"));
   users.push(user.id);
+
+  const realFetch = globalThis.fetch;
+  const requestClaude = vi.fn(() =>
+    Promise.resolve(new Response(null, { status: 503 })),
+  );
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).startsWith("https://api.anthropic.com/")
+      ? requestClaude()
+      : realFetch(input, init),
+  );
 
   const firstId = await seedFacebookSample(user.id, "my.page");
   const secondId = await seedFacebookSample(user.id, "my.page");
   expect(secondId).toBe(firstId);
+  expect(requestClaude).not.toHaveBeenCalled();
 
   const conversations = await client
     .from("conversations")

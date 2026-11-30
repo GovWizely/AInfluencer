@@ -172,6 +172,6 @@ export async function seedFacebookSample(ownerId: string, handle: string) {
     ]);
     stored.push(conversation.id);
   }
-  await triageInstagramThreads(stored);
+  await triageInstagramThreads(stored, {});
   return data.id;
 }

@@ -88,9 +88,10 @@ export async function storeMessages(
   if (error) throw error;
 }
 
-function createInstagramTriage() {
+function createInstagramTriage(
+  config: Parameters<typeof triageConversation>[2] = triageConfig(),
+) {
   const admin = createAdminClient();
-  const config = triageConfig();
   return async (id: string) => {
     try {
       await triageConversation(admin, id, config);
@@ -100,8 +101,11 @@ function createInstagramTriage() {
   };
 }
 
-export async function triageInstagramThreads(ids: Iterable<string>) {
-  const triage = createInstagramTriage();
+export async function triageInstagramThreads(
+  ids: Iterable<string>,
+  config?: Parameters<typeof triageConversation>[2],
+) {
+  const triage = createInstagramTriage(config);
   const threads = Array.from(ids);
   for (let i = 0; i < threads.length; i += triageConcurrency) {
     await Promise.all(threads.slice(i, i + triageConcurrency).map(triage));
