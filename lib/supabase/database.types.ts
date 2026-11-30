@@ -123,12 +123,14 @@ export type Database = {
           created_at: string;
           external_id: string;
           id: string;
+          kind: string;
           last_inbound_at: string | null;
           last_message_at: string | null;
           last_message_preview: string | null;
           participant_external_id: string | null;
           participant_handle: string;
           participant_name: string | null;
+          post_id: string | null;
           read_at: string | null;
           triage_confidence: number | null;
           triage_pending: boolean | null;
@@ -146,12 +148,14 @@ export type Database = {
           created_at?: string;
           external_id: string;
           id?: string;
+          kind?: string;
           last_inbound_at?: string | null;
           last_message_at?: string | null;
           last_message_preview?: string | null;
           participant_external_id?: string | null;
           participant_handle: string;
           participant_name?: string | null;
+          post_id?: string | null;
           read_at?: string | null;
           triage_confidence?: number | null;
           triage_pending?: never;
@@ -168,12 +172,14 @@ export type Database = {
           created_at?: string;
           external_id?: string;
           id?: string;
+          kind?: string;
           last_inbound_at?: string | null;
           last_message_at?: string | null;
           last_message_preview?: string | null;
           participant_external_id?: string | null;
           participant_handle?: string;
           participant_name?: string | null;
+          post_id?: string | null;
           read_at?: string | null;
           triage_confidence?: number | null;
           triage_pending?: never;
@@ -190,6 +196,13 @@ export type Database = {
             columns: ["account_id"];
             isOneToOne: false;
             referencedRelation: "social_accounts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "conversations_post_id_fkey";
+            columns: ["post_id"];
+            isOneToOne: false;
+            referencedRelation: "posts";
             referencedColumns: ["id"];
           },
         ];
@@ -357,6 +370,19 @@ export type Database = {
           instagram_handle: string;
           instagram_id: string;
           instagram_name: string;
+        };
+        Returns: string;
+      };
+      connect_tiktok: {
+        Args: {
+          creator_id: string;
+          credential: string;
+          expiration: string;
+          follower_count: number;
+          renewal: string;
+          tiktok_handle: string;
+          tiktok_id: string;
+          tiktok_name: string;
         };
         Returns: string;
       };

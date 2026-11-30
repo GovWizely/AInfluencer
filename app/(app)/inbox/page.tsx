@@ -12,8 +12,14 @@ import {
   formatFollowers,
   formatRelativeTime,
   isUnread,
+  platformLabels,
 } from "@/lib/inbox/format";
-import { listAccounts, listConversations } from "@/lib/inbox/queries";
+import {
+  listAccounts,
+  listConversations,
+  type Platform,
+  platforms,
+} from "@/lib/inbox/queries";
 import { accountFilterSchema } from "@/lib/inbox/schemas";
 import { isDemoAccount } from "@/lib/instagram/replies";
 import { youtubeConfig } from "@/lib/youtube/config";
@@ -21,15 +27,6 @@ import { youtubeConfig } from "@/lib/youtube/config";
 import { InstagramOnboarding } from "./_components/instagram-onboarding";
 import { YouTubeOnboarding } from "./_components/youtube-onboarding";
 import { refreshYouTubeComments } from "./youtube-connect";
-
-const platforms = { instagram: "Instagram", youtube: "YouTube" };
-type Platform = keyof typeof platforms;
-
-function platformLabel(platform: string) {
-  return Object.hasOwn(platforms, platform)
-    ? platforms[platform as Platform]
-    : platform;
-}
 
 export const metadata = { title: "Inbox · AInfluencer" };
 
@@ -55,12 +52,12 @@ async function Inbox({
     category,
     platform,
     instagram,
+    tiktok,
     handle,
     youtube,
     youtubeHandle,
   } = await searchParams;
-  const platformFilter =
-    platform === "instagram" || platform === "youtube" ? platform : undefined;
+  const platformFilter = platforms.find((option) => option === platform);
   const categoryFilter =
     category === "unsorted"
       ? category
@@ -75,9 +72,10 @@ async function Inbox({
       <InstagramOnboarding
         empty={!accounts.length}
         status={instagram}
+        tiktokStatus={tiktok}
         handle={handle}
         hasDemo={accounts.some(
-          (a) => a.platform === "instagram" && isDemoAccount(a.external_id),
+          (a) => a.platform !== "youtube" && isDemoAccount(a.external_id),
         )}
       />
       <YouTubeOnboarding
@@ -104,6 +102,9 @@ async function Inbox({
           (!selected || selected.id === a.id),
       )
     : [];
+  const connected = platforms.filter((option: Platform) =>
+    accounts.some((a) => a.platform === option),
+  );
   const conversations = await listConversations({
     accountId: selected?.id,
     platform: platformFilter,
@@ -143,7 +144,7 @@ async function Inbox({
           active={!platformFilter}
           label="All platforms"
         />
-        {(Object.keys(platforms) as Platform[]).map((platform) => (
+        {connected.map((platform) => (
           <FilterChip
             key={platform}
             href={filterHref({
@@ -152,7 +153,7 @@ async function Inbox({
                 selected?.platform === platform ? selected.id : undefined,
             })}
             active={platformFilter === platform}
-            label={platforms[platform]}
+            label={platformLabels[platform]}
           />
         ))}
       </nav>
@@ -169,7 +170,7 @@ async function Inbox({
             active={selected?.id === a.id}
             label={`@${a.handle}`}
             detail={[
-              !platformFilter && platformLabel(a.platform),
+              !platformFilter && platformLabels[a.platform],
               (a.platform !== "youtube" || a.followers > 0) &&
                 formatFollowers(a.followers),
             ]
@@ -301,11 +302,10 @@ function ConversationList({
                   <span className="rounded-full bg-neutral-100 px-2 py-0.5 dark:bg-neutral-800">
                     {c.category ? categoryLabels[c.category] : "Unsorted"}
                   </span>
-                  {c.account.platform === "youtube" ? (
-                    <span>YouTube comment</span>
-                  ) : showAccount ? (
-                    <span>{platformLabel(c.account.platform)}</span>
-                  ) : null}
+                  <span>
+                    {platformLabels[c.account.platform]}
+                    {c.kind === "comment" ? " comment" : " message"}
+                  </span>
                   {showAccount ? <span>to @{c.account.handle}</span> : null}
                 </span>
               </span>

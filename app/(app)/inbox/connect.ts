@@ -16,7 +16,23 @@ import {
 } from "@/lib/instagram/onboarding";
 import { seedSampleInbox } from "@/lib/instagram/sample-inbox";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { authorizationUrl as tiktokAuthorizationUrl } from "@/lib/tiktok/api";
+import { tiktokConfig } from "@/lib/tiktok/config";
+import {
+  tiktokConnectCookie,
+  tiktokHandleSchema,
+  tiktokInboxUrl,
+} from "@/lib/tiktok/onboarding";
+import { seedSampleTikTokInbox } from "@/lib/tiktok/sample-inbox";
 import { isLocalSupabaseUrl } from "@/scripts/demo/seed.mjs";
+
+function canPreview() {
+  return (
+    process.env.NODE_ENV === "development" &&
+    !!process.env.SUPABASE_SECRET_KEY &&
+    isLocalSupabaseUrl(publicEnv.NEXT_PUBLIC_SUPABASE_URL)
+  );
+}
 
 export async function connectInstagram(form: FormData) {
   const user = await requireUser();
@@ -25,11 +41,7 @@ export async function connectInstagram(form: FormData) {
 
   const config = instagramConfig();
   if (!config) {
-    if (
-      process.env.NODE_ENV === "development" &&
-      process.env.SUPABASE_SECRET_KEY &&
-      isLocalSupabaseUrl(publicEnv.NEXT_PUBLIC_SUPABASE_URL)
-    ) {
+    if (canPreview()) {
       try {
         await seedSampleInbox(createAdminClient(), user.id, handle.data);
       } catch {
@@ -55,4 +67,37 @@ export async function connectInstagram(form: FormData) {
   redirect(
     authorizationUrl(config, state, form.get("forceReauth") === "true").href,
   );
+}
+
+export async function connectTikTok(form: FormData) {
+  const user = await requireUser();
+  const handle = tiktokHandleSchema.safeParse(form.get("handle"));
+  if (!handle.success) redirect(tiktokInboxUrl("invalid"));
+
+  const config = tiktokConfig();
+  if (!config) {
+    if (canPreview()) {
+      try {
+        await seedSampleTikTokInbox(createAdminClient(), user.id, handle.data);
+      } catch {
+        redirect(tiktokInboxUrl("failed", handle.data));
+      }
+      redirect(tiktokInboxUrl("demo"));
+    }
+    redirect(tiktokInboxUrl("unavailable", handle.data));
+  }
+
+  const state = randomUUID();
+  (await cookies()).set(
+    tiktokConnectCookie,
+    JSON.stringify({ state, ownerId: user.id, handle: handle.data }),
+    {
+      httpOnly: true,
+      secure: config.redirectUri.startsWith("https:"),
+      sameSite: "lax",
+      maxAge: 600,
+      path: "/",
+    },
+  );
+  redirect(tiktokAuthorizationUrl(config, state));
 }

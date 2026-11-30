@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 
 import { GET, POST } from "@/app/api/instagram/webhook/route";
@@ -510,4 +510,80 @@ it("verifies webhook challenges and stores a signed delivery once", async () => 
   expect(
     (await client.from("conversations").select("category").single()).data,
   ).toEqual({ category: "low_priority" });
+});
+
+it("populates a local inbox with sample TikTok comments for the submitted handle", async () => {
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("TIKTOK_APP_ID", "");
+  const { user, client } = await createUser(uniqueEmail("tiktok-demo"));
+  users.push(user.id);
+  requireUser.mockResolvedValueOnce(user);
+  const { connectTikTok } = await import("@/app/(app)/inbox/connect");
+  const form = new FormData();
+  form.set("handle", "@Example_Creator");
+  await expect(connectTikTok(form)).rejects.toThrow("/inbox?tiktok=demo");
+  const accounts = await client
+    .from("social_accounts")
+    .select("handle, platform");
+  expect(accounts.data).toEqual([
+    { handle: "example_creator", platform: "tiktok" },
+  ]);
+  const threads = await client
+    .from("conversations")
+    .select("kind, category, post:posts(caption)");
+  expect(threads.data?.length).toBeGreaterThan(0);
+  for (const thread of threads.data ?? []) {
+    expect(thread.kind).toBe("comment");
+    expect(thread.post).toMatchObject({ caption: expect.any(String) });
+  }
+  expect(new Set(threads.data?.map(({ category }) => category))).toEqual(
+    new Set(["sales_lead", "low_priority", "spam"]),
+  );
+});
+
+it("triages imported TikTok comments", async () => {
+  const { user, client } = await createUser(uniqueEmail("tiktok-triage"));
+  users.push(user.id);
+  const account = await admin
+    .from("social_accounts")
+    .insert({
+      owner_id: user.id,
+      platform: "tiktok",
+      handle: "triage_creator",
+      external_id: `tiktok-${randomUUID()}`,
+    })
+    .select("id, external_id")
+    .single();
+  if (account.error) throw account.error;
+  const comment = (comment_id: string, text: string, username: string) => ({
+    comment_id,
+    video_id: "video-1",
+    create_time: Math.floor(Date.now() / 1000),
+    text,
+    username,
+  });
+  const { importComments } = await import("@/lib/tiktok/inbox");
+  await importComments(account.data, {
+    async *videos() {
+      yield { item_id: "video-1", caption: "Morning routine" };
+    },
+    async *comments() {
+      yield comment(
+        "c-1",
+        "What are your rates for a sponsored post?",
+        "brand",
+      );
+      yield comment("c-2", "Get 10k real followers in 3 days, DM me", "bot");
+      yield comment("c-3", "Love this video!", "fan");
+    },
+  } as unknown as Parameters<typeof importComments>[1]);
+  const threads = await client
+    .from("conversations")
+    .select("participant_handle, category, triage_source");
+  expect(
+    Object.fromEntries(
+      (threads.data ?? []).map((t) => [t.participant_handle, t.category]),
+    ),
+  ).toEqual({ brand: "sales_lead", bot: "spam", fan: "low_priority" });
+  expect(threads.data?.every((t) => t.triage_source === "auto")).toBe(true);
 });
