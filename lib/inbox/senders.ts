@@ -34,11 +34,11 @@ function username(conversation: Conversation) {
 function externalKey(conversation: Conversation) {
   const { account, participant_external_id: id } = conversation;
   if (!id) return undefined;
-  // Facebook sender IDs are scoped to the receiving Page.
+  // Social sender IDs are recipient-scoped; YouTube channel IDs are global.
   return JSON.stringify([
     account.platform,
     "id",
-    account.platform === "facebook" ? account.id : null,
+    account.platform === "youtube" ? null : account.id,
     id,
   ]);
 }
@@ -60,33 +60,55 @@ function messageTime(conversation: Conversation) {
 export function groupConversations(
   conversations: Conversation[],
 ): SenderGroup[] {
-  // Stable author IDs win. A handle can connect ID-less rows only when all
-  // known uses agree on the author; usernames can change owners over time.
-  const handleOwners = new Map<string, Set<string>>();
+  // A username can link recipient-scoped IDs across accounts, unless we have
+  // evidence it changed owners: distinct author IDs within the SAME account.
+  const handleOwners = new Map<string, Map<string, Set<string>>>();
   for (const conversation of conversations) {
     const id = externalKey(conversation);
     const handle = handleKey(conversation);
     if (id && handle) {
-      const owners = handleOwners.get(handle) ?? new Set<string>();
+      const accounts =
+        handleOwners.get(handle) ?? new Map<string, Set<string>>();
+      const owners = accounts.get(conversation.account.id) ?? new Set<string>();
       owners.add(id);
-      handleOwners.set(handle, owners);
+      accounts.set(conversation.account.id, owners);
+      handleOwners.set(handle, accounts);
     }
   }
-  function senderKey(conversation: Conversation) {
+  function senderAliases(conversation: Conversation) {
     const id = externalKey(conversation);
-    if (id) return id;
     const handle = handleKey(conversation);
-    if (handle) {
-      const owners = handleOwners.get(handle);
-      if (!owners?.size) return handle;
-      if (owners.size === 1) return [...owners][0];
+    const ambiguous =
+      handle &&
+      [...(handleOwners.get(handle)?.values() ?? [])].some(
+        (owners) => owners.size > 1,
+      );
+    const keys = [id, !ambiguous && handle].filter(
+      (key): key is string => !!key,
+    );
+    return keys.length
+      ? keys
+      : [JSON.stringify(["conversation", conversation.id])];
+  }
+  const aliases = new Map<string, string>();
+  function resolve(key: string): string {
+    const parent = aliases.get(key);
+    if (!parent) return key;
+    const root = resolve(parent);
+    aliases.set(key, root);
+    return root;
+  }
+  for (const conversation of conversations) {
+    const [first, ...rest] = senderAliases(conversation);
+    const root = resolve(first);
+    for (const key of rest) {
+      const other = resolve(key);
+      if (root !== other) aliases.set(other, root);
     }
-    // An ambiguous username or non-unique display name cannot identify a fan.
-    return JSON.stringify(["conversation", conversation.id]);
   }
   const groups = new Map<string, SenderGroup>();
   for (const conversation of conversations) {
-    const key = senderKey(conversation);
+    const key = resolve(senderAliases(conversation)[0]);
     let group = groups.get(key);
     if (!group) {
       group = {

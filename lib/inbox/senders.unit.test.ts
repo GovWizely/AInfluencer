@@ -216,4 +216,29 @@ describe("groupConversations", () => {
     expect(group.latest).toBe(missing);
     expect(group.participant).toBe(known);
   });
+
+  it("joins the same username across recipient-scoped Instagram IDs", () => {
+    const groups = groupConversations([
+      thread("maya", { participant_external_id: "maya-scoped-fan" }),
+      thread("dani", {
+        participant_external_id: "dani-scoped-fan",
+        account: { id: "dani", handle: "dani", platform: "instagram" },
+      }),
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].conversations).toHaveLength(2);
+  });
+
+  it("does not mistake the same raw recipient-scoped ID for a global author", () => {
+    expect(
+      groupConversations([
+        thread("maya", { participant_external_id: "scoped-fan" }),
+        thread("dani", {
+          participant_external_id: "scoped-fan",
+          participant_handle: "someone.else",
+          account: { id: "dani", handle: "dani", platform: "instagram" },
+        }),
+      ]),
+    ).toHaveLength(2);
+  });
 });
