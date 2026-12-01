@@ -58,7 +58,13 @@ TikTok's public developer platform has no access to comments or DMs, so the app 
 3. Set `TIKTOK_AUTHORIZATION_URL` to the TikTok account holder authorization link shown on the app page. The app adds the `state` itself.
 4. Apply the migrations and set `SUPABASE_SECRET_KEY`.
 
-Creators need a TikTok Business account. After consent, the app imports public comments (with up to three replies each) from the 20 most recent videos, one inbox conversation per comment. Replies post publicly under the comment. Sign-ins are stored in the same server-only credentials table as Instagram and renewed automatically (sign-ins last a day, renewals a year). DMs are not imported: TikTok's Business Messaging API needs separate access from TikTok. New comments appear after reconnecting from the inbox; comment webhooks are not wired up yet.
+Creators need a TikTok Business account. After consent, the app imports public comments (with up to three replies each) from the 20 most recent videos, one inbox conversation per comment. Replies post publicly under the comment. Sign-ins are stored in the same server-only credentials table as Instagram and renewed automatically (sign-ins last a day, renewals a year). DMs are not imported: TikTok's Business Messaging API needs separate access from TikTok. New comments arrive with the [background sync](#background-sync); comment webhooks are not wired up yet.
+
+### Background sync
+
+`/api/cron/social-sync` renews sign-ins that are close to expiring and re-imports each connected account (Instagram messages and comments, Facebook Page comments, TikTok and YouTube comments), about once an hour per account. `vercel.json` schedules it every 15 minutes; elsewhere, call it with `Authorization: Bearer $CRON_SECRET` from any scheduler. The route needs `CRON_SECRET` and `SUPABASE_SECRET_KEY` and returns 503 without them. Overlapping runs don't sync the same account twice.
+
+When a platform limits requests, the account waits for the platform's `Retry-After` (or backs off from 15 minutes up to a day) before retrying; other failures back off the same way. An expired or revoked sign-in stops syncing until the account is connected again. **Settings > Social accounts** shows when each account last synced and any sync problem.
 
 ### Inbox triage
 

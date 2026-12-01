@@ -173,7 +173,7 @@ describe("Instagram onboarding", () => {
         peak = Math.max(active, peak);
         await Promise.resolve();
         active--;
-        if (id === "message-2") return Response.json({}, { status: 429 });
+        if (id === "message-2") return Response.json({}, { status: 500 });
         return Response.json({
           id,
           created_time: "2022-07-12T19:11:07+0000",

@@ -364,8 +364,14 @@ export type Database = {
           followers: number;
           handle: string;
           id: string;
+          last_synced_at: string | null;
+          next_sync_at: string | null;
           owner_id: string;
           platform: string;
+          sync_checked_at: string | null;
+          sync_failures: number;
+          sync_started_at: string | null;
+          sync_status: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -376,8 +382,14 @@ export type Database = {
           followers?: number;
           handle: string;
           id?: string;
+          last_synced_at?: string | null;
+          next_sync_at?: string | null;
           owner_id: string;
           platform: string;
+          sync_checked_at?: string | null;
+          sync_failures?: number;
+          sync_started_at?: string | null;
+          sync_status?: string | null;
         };
         Update: {
           bio?: string | null;
@@ -387,8 +399,14 @@ export type Database = {
           followers?: number;
           handle?: string;
           id?: string;
+          last_synced_at?: string | null;
+          next_sync_at?: string | null;
           owner_id?: string;
           platform?: string;
+          sync_checked_at?: string | null;
+          sync_failures?: number;
+          sync_started_at?: string | null;
+          sync_status?: string | null;
         };
         Relationships: [];
       };
@@ -397,6 +415,16 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      claim_account_syncs: {
+        Args: { batch_size: number; lease_seconds?: number };
+        Returns: {
+          external_id: string;
+          handle: string;
+          id: string;
+          platform: string;
+          sync_failures: number;
+        }[];
+      };
       connect_facebook: {
         Args: {
           creator_id: string;

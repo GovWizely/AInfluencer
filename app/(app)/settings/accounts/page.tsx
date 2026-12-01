@@ -6,6 +6,7 @@ import { facebookConfig, facebookSampleAvailable } from "@/lib/facebook/config";
 import { instagramOnboardingMode } from "@/lib/instagram/onboarding-mode";
 import { isDemoAccount } from "@/lib/instagram/replies";
 import { isSocialPlatform, socialProviders } from "@/lib/social/providers";
+import { describeSyncStatus } from "@/lib/social/sync-status";
 import { createClient } from "@/lib/supabase/server";
 
 import { DisconnectForm } from "./_components/disconnect-form";
@@ -36,7 +37,9 @@ async function AccountList() {
   const supabase = await createClient();
   const { data: accounts, error } = await supabase
     .from("social_accounts")
-    .select("id, platform, external_id, handle, display_name")
+    .select(
+      "id, platform, external_id, handle, display_name, last_synced_at, sync_status, sync_checked_at, next_sync_at",
+    )
     .order("handle");
   if (error) throw new Error("Couldn't load your social accounts.");
 
@@ -92,6 +95,7 @@ async function AccountList() {
                   {connected.map((account) => {
                     const handle = `@${account.handle}`;
                     const demo = isDemoAccount(account.external_id);
+                    const sync = demo ? null : describeSyncStatus(account);
 
                     return (
                       <li
@@ -110,6 +114,17 @@ async function AccountList() {
                           {demo ? (
                             <p className="text-sm text-neutral-500">
                               Sample account · not connected
+                            </p>
+                          ) : null}
+                          {sync ? (
+                            <p
+                              className={
+                                sync.problem
+                                  ? "text-sm text-amber-700 dark:text-amber-400"
+                                  : "text-sm text-neutral-500"
+                              }
+                            >
+                              {sync.text}
                             </p>
                           ) : null}
                         </div>

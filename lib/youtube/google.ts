@@ -3,11 +3,22 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
+import {
+  retryAfterMs,
+  SocialRateLimitError,
+  SocialReconnectError,
+} from "@/lib/social/errors";
+
 import type { YouTubeConfig } from "./config";
 
 const scope = "https://www.googleapis.com/auth/youtube.force-ssl";
 const tokenUrl = "https://oauth2.googleapis.com/token";
 const apiUrl = "https://www.googleapis.com/youtube/v3/";
+const rateLimitReasons = new Set([
+  "quotaExceeded",
+  "rateLimitExceeded",
+  "userRateLimitExceeded",
+]);
 
 export function authorizationUrl(
   config: YouTubeConfig,
@@ -52,7 +63,7 @@ async function token(config: YouTubeConfig, params: Record<string, string>) {
     .parse(await response.json());
 }
 
-export class YouTubeReconnectError extends Error {}
+export class YouTubeReconnectError extends SocialReconnectError {}
 
 export async function exchangeCode(
   config: YouTubeConfig,
@@ -139,6 +150,21 @@ export function youtube(accessToken: string) {
       signal: AbortSignal.timeout(10_000),
     });
     if (response.status === 401) throw new YouTubeReconnectError();
+    if (response.status === 403 || response.status === 429) {
+      const payload = await response.json().catch(() => null);
+      const reasons: unknown[] = Array.isArray(payload?.error?.errors)
+        ? payload.error.errors.map(
+            (error: { reason?: unknown }) => error.reason,
+          )
+        : [];
+      if (
+        response.status === 429 ||
+        reasons.some((reason) => rateLimitReasons.has(String(reason)))
+      )
+        throw new SocialRateLimitError(
+          retryAfterMs(response.headers.get("retry-after")),
+        );
+    }
     if (!response.ok) throw new Error("YouTube request failed");
     return response.json() as Promise<unknown>;
   }
