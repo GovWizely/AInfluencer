@@ -10,6 +10,7 @@ export type SenderGroup = {
   key: string;
   category: InboxCategory | null;
   latest: Conversation;
+  participant: Conversation;
   conversations: Conversation[];
   unreadCount: number;
 };
@@ -42,16 +43,11 @@ function externalKey(conversation: Conversation) {
   ]);
 }
 
-function senderAliases(conversation: Conversation) {
-  const id = externalKey(conversation);
+function handleKey(conversation: Conversation) {
   const handle = username(conversation);
-  const aliases = [
-    id,
-    handle && JSON.stringify([conversation.account.platform, "handle", handle]),
-  ].filter((alias): alias is string => !!alias);
-  if (aliases.length) return aliases;
-  // Never merge unrelated people just because their display names match.
-  return [JSON.stringify(["conversation", conversation.id])];
+  return handle
+    ? JSON.stringify([conversation.account.platform, "handle", handle])
+    : undefined;
 }
 
 function messageTime(conversation: Conversation) {
@@ -64,39 +60,55 @@ function messageTime(conversation: Conversation) {
 export function groupConversations(
   conversations: Conversation[],
 ): SenderGroup[] {
-  // Link all known IDs and usernames, including old usernames, before grouping.
-  // A single preferred handle loses links when a sender renames their account.
-  const aliases = new Map<string, string>();
-  function resolve(alias: string): string {
-    const parent = aliases.get(alias);
-    if (!parent) return alias;
-    const root = resolve(parent);
-    aliases.set(alias, root);
-    return root;
-  }
+  // Stable author IDs win. A handle can connect ID-less rows only when all
+  // known uses agree on the author; usernames can change owners over time.
+  const handleOwners = new Map<string, Set<string>>();
   for (const conversation of conversations) {
-    const [first, ...rest] = senderAliases(conversation);
-    const root = resolve(first);
-    for (const alias of rest) {
-      const other = resolve(alias);
-      if (other !== root) aliases.set(other, root);
+    const id = externalKey(conversation);
+    const handle = handleKey(conversation);
+    if (id && handle) {
+      const owners = handleOwners.get(handle) ?? new Set<string>();
+      owners.add(id);
+      handleOwners.set(handle, owners);
     }
+  }
+  function senderKey(conversation: Conversation) {
+    const id = externalKey(conversation);
+    if (id) return id;
+    const handle = handleKey(conversation);
+    if (handle) {
+      const owners = handleOwners.get(handle);
+      if (!owners?.size) return handle;
+      if (owners.size === 1) return [...owners][0];
+    }
+    // An ambiguous username or non-unique display name cannot identify a fan.
+    return JSON.stringify(["conversation", conversation.id]);
   }
   const groups = new Map<string, SenderGroup>();
   for (const conversation of conversations) {
-    const key = resolve(senderAliases(conversation)[0]);
+    const key = senderKey(conversation);
     let group = groups.get(key);
     if (!group) {
       group = {
         key,
         category: conversation.category,
         latest: conversation,
+        participant: conversation,
         conversations: [],
         unreadCount: 0,
       };
       groups.set(key, group);
     }
     group.conversations.push(conversation);
+    // Keep a usable sender label even if the newest webhook omitted the name.
+    const quality = (c: Conversation) =>
+      username(c) ? 2 : c.participant_name ? 1 : 0;
+    if (
+      quality(conversation) > quality(group.participant) ||
+      (quality(conversation) === quality(group.participant) &&
+        messageTime(conversation) > messageTime(group.participant))
+    )
+      group.participant = conversation;
     if (isUnread(conversation)) group.unreadCount++;
     // A mixed sender belongs outside Spam; don't surface its spam preview there.
     const latestIsSpam = group.latest.category === "spam";

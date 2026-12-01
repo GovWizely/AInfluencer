@@ -19,9 +19,10 @@ export function SenderList({
   return (
     <ul className="divide-y divide-neutral-200 rounded-md border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
       {senders.map((sender) => {
-        const { latest, conversations, unreadCount } = sender;
+        const { latest, participant, conversations, unreadCount } = sender;
         const unread = unreadCount > 0;
-        const name = latest.participant_name || `@${latest.participant_handle}`;
+        const name =
+          participant.participant_name || `@${participant.participant_handle}`;
         const accountCount = new Set(conversations.map((c) => c.account.id))
           .size;
         return (
@@ -40,11 +41,11 @@ export function SenderList({
                       className={`truncate ${unread ? "font-semibold" : ""}`}
                     >
                       {name}{" "}
-                      {latest.participant_name &&
+                      {participant.participant_name &&
                       latest.account.platform !== "youtube" &&
                       latest.account.platform !== "facebook" ? (
                         <span className="font-normal text-neutral-500">
-                          @{latest.participant_handle}
+                          @{participant.participant_handle}
                         </span>
                       ) : null}
                     </span>

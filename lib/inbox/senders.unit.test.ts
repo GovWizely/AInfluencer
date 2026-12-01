@@ -185,4 +185,35 @@ describe("groupConversations", () => {
     expect(group.latest).toBe(fractional);
     expect(group.conversations).toEqual([fractional, whole, earlierWithOffset]);
   });
+
+  it("never merges different author IDs through a reused username", () => {
+    const original = thread("original", {
+      participant_external_id: "original-owner",
+    });
+    const renamed = thread("renamed", {
+      participant_external_id: "original-owner",
+      participant_handle: "brightlamp.new",
+    });
+    const newOwner = thread("new-owner", {
+      participant_external_id: "new-owner",
+    });
+    const ambiguous = thread("no-id");
+    const groups = groupConversations([original, renamed, newOwner, ambiguous]);
+    expect(groups.map((group) => group.conversations.map((c) => c.id))).toEqual(
+      [["original", "renamed"], ["new-owner"], ["no-id"]],
+    );
+  });
+
+  it("keeps the known sender label when the latest webhook omits a username", () => {
+    const known = thread("known", { participant_external_id: "fan" });
+    const missing = thread("missing", {
+      participant_external_id: "fan",
+      participant_handle: "Instagram user",
+      participant_name: null,
+      last_message_at: "2026-11-30T16:00:00Z",
+    });
+    const [group] = groupConversations([known, missing]);
+    expect(group.latest).toBe(missing);
+    expect(group.participant).toBe(known);
+  });
 });
