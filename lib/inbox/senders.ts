@@ -14,31 +14,45 @@ export type SenderGroup = {
   unreadCount: number;
 };
 
-function senderKey(conversation: Conversation) {
-  const { account, participant_external_id: id } = conversation;
+function username(conversation: Conversation) {
   const handle = conversation.participant_handle
     .trim()
     .replace(/^@/, "")
     .toLowerCase();
 
-  // Instagram and TikTok usernames identify a sender across our accounts.
-  // Facebook/YouTube labels may only be display names, not unique usernames.
   if (
-    (account.platform === "instagram" || account.platform === "tiktok") &&
+    (conversation.account.platform === "instagram" ||
+      conversation.account.platform === "tiktok") &&
     handle &&
     !/\s/.test(handle)
   ) {
-    return JSON.stringify([account.platform, "handle", handle]);
+    return handle;
   }
-  if (id) {
-    // Facebook sender IDs are scoped to the receiving Page.
-    return JSON.stringify([
-      account.platform,
-      "id",
-      account.platform === "facebook" ? account.id : null,
-      id,
-    ]);
+}
+
+function externalKey(conversation: Conversation) {
+  const { account, participant_external_id: id } = conversation;
+  if (!id) return undefined;
+  // Facebook sender IDs are scoped to the receiving Page.
+  return JSON.stringify([
+    account.platform,
+    "id",
+    account.platform === "facebook" ? account.id : null,
+    id,
+  ]);
+}
+
+function senderKey(
+  conversation: Conversation,
+  knownHandles: Map<string, string>,
+) {
+  const id = externalKey(conversation);
+  // A known author ID can connect a username to a row whose webhook omitted it.
+  const handle = (id && knownHandles.get(id)) || username(conversation);
+  if (handle) {
+    return JSON.stringify([conversation.account.platform, "handle", handle]);
   }
+  if (id) return id;
   // Never merge unrelated people just because their display names match.
   return JSON.stringify(["conversation", conversation.id]);
 }
@@ -47,9 +61,17 @@ function senderKey(conversation: Conversation) {
 export function groupConversations(
   conversations: Conversation[],
 ): SenderGroup[] {
+  // Resolve usernames first so grouping doesn't depend on webhook arrival order.
+  // Facebook/YouTube labels may only be display names, not unique usernames.
+  const knownHandles = new Map<string, string>();
+  for (const conversation of conversations) {
+    const id = externalKey(conversation);
+    const handle = username(conversation);
+    if (id && handle) knownHandles.set(id, handle);
+  }
   const groups = new Map<string, SenderGroup>();
   for (const conversation of conversations) {
-    const key = senderKey(conversation);
+    const key = senderKey(conversation, knownHandles);
     let group = groups.get(key);
     if (!group) {
       group = {

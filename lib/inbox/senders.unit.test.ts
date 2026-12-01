@@ -78,6 +78,28 @@ describe("groupConversations", () => {
     );
   });
 
+  it.each([false, true])(
+    "joins a missing username to a known author ID (reverse: %s)",
+    (reverse) => {
+      const known = thread("known", { participant_external_id: "fan-1" });
+      const missing = thread("missing", {
+        participant_external_id: "fan-1",
+        participant_handle: "Instagram user",
+        participant_name: null,
+      });
+      const renamed = thread("renamed", {
+        participant_external_id: "fan-1",
+        participant_handle: "brightlamp.new",
+      });
+      const conversations = reverse
+        ? [missing, renamed, known]
+        : [known, renamed, missing];
+      const groups = groupConversations(conversations);
+      expect(groups).toHaveLength(1);
+      expect(groups[0].conversations).toHaveLength(3);
+    },
+  );
+
   it("does not conflate Facebook Page-scoped sender IDs or unidentified people", () => {
     const facebook = {
       id: "page-1",
