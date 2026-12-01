@@ -10,9 +10,11 @@ import {
   isUnread,
   platformLabels,
 } from "@/lib/inbox/format";
-import { getConversation } from "@/lib/inbox/queries";
+import { getConversation, getRecentCreatorReplies } from "@/lib/inbox/queries";
+import { makeReplyDraft, replyDraftContext } from "@/lib/inbox/reply-draft";
 import {
   closedWindowMessage,
+  instagramCommentId,
   isDemoAccount,
   replyWindowMs,
   replyWindowOpen,
@@ -59,10 +61,31 @@ async function Conversation({
   const youtube = accountPlatform === "youtube";
   const comment = conversation.kind === "comment";
   const platform = platformLabels[accountPlatform] ?? "Instagram";
+  const canReply =
+    demo || comment || replyWindowOpen(conversation.last_inbound_at);
   const replyUntil =
     !demo && !comment && conversation.last_inbound_at
       ? Date.parse(conversation.last_inbound_at) + replyWindowMs
       : undefined;
+  const draftContext = canReply
+    ? replyDraftContext(conversation.messages, {
+        category: conversation.category,
+        comment,
+        originalCommentId:
+          comment && !demo
+            ? accountPlatform === "instagram"
+              ? (instagramCommentId(conversation.external_id) ??
+                conversation.external_id)
+              : conversation.external_id
+            : undefined,
+      })
+    : null;
+  const draft = draftContext
+    ? makeReplyDraft(
+        draftContext,
+        await getRecentCreatorReplies(conversation.account.id),
+      )
+    : "";
 
   return (
     <>
@@ -142,10 +165,11 @@ async function Conversation({
         })}
       </ol>
 
-      {demo || comment || replyWindowOpen(conversation.last_inbound_at) ? (
+      {canReply ? (
         <ReplyForm
-          key={replyUntil}
+          key={conversation.id}
           action={sendReply.bind(null, conversation.id)}
+          draft={draft}
           participant={name}
           demo={demo}
           platform={platform}

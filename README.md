@@ -70,6 +70,10 @@ Run `pnpm triage` with the server's Supabase environment to classify existing or
 
 Run `pnpm triage:eval --live` with `ANTHROPIC_API_KEY` in the environment or `.env.local` to score Claude against the same fixture. The command reports how many threads fell back to keyword rules and exits nonzero if any did. Configured Claude calls that fall back also emit a server warning without logging message content or credentials.
 
+### Suggested replies
+
+The reply box opens with an editable draft for eligible unanswered messages and comments. Short English templates use the latest DM or original comment and match simple tone cues from up to eight recent replies on that social account. With no clear style, the draft uses neutral wording. Drafting uses no model calls, adds no provider cost, and never sends a reply automatically.
+
 ## How auth works
 
 | Piece                                       | Purpose                                                                                     |

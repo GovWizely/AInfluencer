@@ -84,7 +84,7 @@ export async function getConversation(id: string) {
   const { data, error } = await supabase
     .from("conversations")
     .select(
-      "id, kind, participant_handle, participant_name, last_inbound_at, read_at, category, triage_reason, post:posts(caption), account:social_accounts!inner(id, handle, display_name, external_id, platform), messages(id, direction, sent_by, body, sent_at)",
+      "id, external_id, kind, participant_handle, participant_name, last_inbound_at, read_at, category, triage_reason, post:posts(caption), account:social_accounts!inner(id, handle, display_name, external_id, platform), messages(id, external_id, direction, sent_by, body, sent_at, is_unsent)",
     )
     .eq("id", id)
     .order("sent_at", { referencedTable: "messages", ascending: false })
@@ -93,4 +93,22 @@ export async function getConversation(id: string) {
     .maybeSingle();
   if (error) throw new Error(`Failed to load conversation: ${error.message}`);
   return data && { ...data, messages: data.messages.toReversed() };
+}
+
+export async function getRecentCreatorReplies(accountId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("messages")
+    .select("body, conversation:conversations!inner(account_id)")
+    .eq("conversation.account_id", accountId)
+    .eq("direction", "outbound")
+    .eq("is_unsent", false)
+    .order("sent_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(8);
+  if (error) {
+    console.warn("Could not load reply style examples", { code: error.code });
+    return [];
+  }
+  return data.map(({ body }) => body);
 }

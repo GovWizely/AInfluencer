@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { getConversation, listConversations } from "@/lib/inbox/queries";
+import {
+  getConversation,
+  getRecentCreatorReplies,
+  listConversations,
+} from "@/lib/inbox/queries";
 import { triageConversation } from "@/lib/inbox/triage.mjs";
 import { findOrCreateUser, seedDemo } from "@/scripts/demo/seed.mjs";
 
@@ -99,6 +103,64 @@ it("loads the latest 100 messages and displays them oldest to newest", async () 
   expect(conversation?.messages.map(({ body }) => body)).toEqual(
     Array.from({ length: 100 }, (_, n) => `message ${n + 2}`),
   );
+});
+
+it("loads only the eight newest visible creator replies on the selected account", async () => {
+  const { user, client } = await setupUser("inbox-draft-style");
+  const { client: outsider } = await setupUser("inbox-draft-outsider");
+  const [sample] = smallFixture.accounts;
+  await seedDemo(admin, user.id, {
+    accounts: [
+      sample,
+      { ...sample, key: "creator-2", handle: "other.creator" },
+    ],
+  });
+  const { data: threads, error: threadError } = await client
+    .from("conversations")
+    .select("id, account_id, account:social_accounts!inner(handle)");
+  expect(threadError).toBeNull();
+  const primary = threads?.find(
+    ({ account }) => account.handle === sample.handle,
+  );
+  const other = threads?.find(
+    ({ account }) => account.handle === "other.creator",
+  );
+  if (!primary || !other)
+    throw new Error("Could not find both sample accounts");
+
+  const timestamp = (n: number) =>
+    new Date(Date.now() + n * 1000).toISOString();
+  const { error } = await admin.from("messages").insert([
+    ...Array.from({ length: 9 }, (_, n) => ({
+      conversation_id: primary.id,
+      direction: "outbound",
+      sent_by: "creator",
+      body: `reply ${n}`,
+      sent_at: timestamp(n),
+    })),
+    {
+      conversation_id: other.id,
+      direction: "outbound",
+      sent_by: "creator",
+      body: "other account",
+      sent_at: timestamp(10),
+    },
+    {
+      conversation_id: primary.id,
+      direction: "outbound",
+      sent_by: "creator",
+      body: "unsent reply",
+      sent_at: timestamp(11),
+      is_unsent: true,
+    },
+  ]);
+  expect(error).toBeNull();
+  createClient.mockResolvedValueOnce(client);
+  expect(await getRecentCreatorReplies(primary.account_id)).toEqual(
+    Array.from({ length: 8 }, (_, n) => `reply ${8 - n}`),
+  );
+  createClient.mockResolvedValueOnce(outsider);
+  expect(await getRecentCreatorReplies(primary.account_id)).toEqual([]);
 });
 
 it("reclassifies new inbound messages but preserves a creator's move", async () => {

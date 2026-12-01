@@ -9,6 +9,7 @@ import type { ReplyFormState } from "../actions";
 
 type ReplyFormProps = {
   action: (prev: ReplyFormState, formData: FormData) => Promise<ReplyFormState>;
+  draft: string;
   participant: string;
   demo: boolean;
   platform: string;
@@ -20,6 +21,7 @@ const initialState: ReplyFormState = { error: null };
 
 export function ReplyForm({
   action,
+  draft,
   participant,
   demo,
   platform,
@@ -27,12 +29,19 @@ export function ReplyForm({
   replyUntil,
 }: ReplyFormProps) {
   const [state, formAction, pending] = useActionState(action, initialState);
-  const [expired, setExpired] = useState(false);
+  const [edit, setEdit] = useState<{ state: ReplyFormState; body: string }>();
+  const [expiredDeadline, setExpiredDeadline] = useState<number>();
+  const suggested = state === initialState && edit?.state !== state;
+  const body =
+    edit?.state === state
+      ? edit.body
+      : (state.body ?? (suggested ? draft : ""));
+  const expired = replyUntil !== undefined && expiredDeadline === replyUntil;
 
   useEffect(() => {
     if (replyUntil === undefined) return;
     const timer = window.setTimeout(
-      () => setExpired(true),
+      () => setExpiredDeadline(replyUntil),
       Math.max(0, replyUntil - Date.now()),
     );
     return () => window.clearTimeout(timer);
@@ -49,11 +58,13 @@ export function ReplyForm({
         rows={3}
         maxLength={MAX_REPLY_LENGTH}
         required
-        defaultValue={state.body ?? ""}
+        value={body}
+        onChange={(event) => setEdit({ state, body: event.target.value })}
         placeholder={`Reply to ${participant}`}
         disabled={expired}
+        readOnly={pending}
         aria-invalid={state.error ? true : undefined}
-        aria-describedby={state.error ? "reply-error" : undefined}
+        aria-describedby={state.error ? "reply-error" : "reply-hint"}
         className="resize-y rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-base outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100"
       />
       <div className="flex items-center justify-between gap-4">
@@ -62,7 +73,10 @@ export function ReplyForm({
             {state.error}
           </p>
         ) : (
-          <p className="text-xs text-neutral-500">
+          <p id="reply-hint" className="text-xs text-neutral-500">
+            {draft && suggested && !expired ? (
+              <>Suggested draft. Review before sending. </>
+            ) : null}
             {expired
               ? closedWindowMessage
               : demo
@@ -74,7 +88,7 @@ export function ReplyForm({
         )}
         <button
           type="submit"
-          disabled={pending || expired}
+          disabled={pending || expired || !body.trim()}
           className="shrink-0 rounded-md bg-neutral-900 px-4 py-2 font-medium text-white disabled:opacity-60 dark:bg-white dark:text-neutral-900"
         >
           {pending ? "Sending..." : "Send"}
