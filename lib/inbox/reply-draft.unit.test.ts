@@ -67,3 +67,21 @@ it("matches repeated tone cues without copying personal details", () => {
     "Thanks for reaching out. Could you share a few more details?",
   );
 });
+
+it("does not learn a creator's voice from unchanged suggestions", () => {
+  const acceptedDrafts = [
+    makeReplyDraft("question", []),
+    makeReplyDraft("lead", []),
+    makeReplyDraft("appreciation", ["Hey, Jules! 🙌", "Thanks, Casey! 🙌"]),
+  ];
+  expect(makeReplyDraft("appreciation", acceptedDrafts)).toBe(
+    "Thanks for the kind words.",
+  );
+  expect(
+    makeReplyDraft("question", [
+      ...acceptedDrafts,
+      "Hello, Jules.",
+      "Thank you, Casey.",
+    ]),
+  ).toBe("Thank you for your question.");
+});

@@ -74,6 +74,34 @@ const greetings = {
 } as const satisfies Record<DraftContext, readonly [string, string, string]>;
 
 const friendlyEmoji = ["😊", "🙌", "❤️", "✨", "🙂", "🙏"];
+const tones = [0, 1, 2] as const;
+const punctuationMarks = [".", "!"] as const;
+
+function formatDraft(
+  context: DraftContext,
+  tone: (typeof tones)[number],
+  punctuation: (typeof punctuationMarks)[number],
+  emoji?: string,
+) {
+  const opening = `${greetings[context][tone]}${punctuation}`;
+  if (context === "lead")
+    return `${opening} Could you share a few more details?`;
+  return emoji ? `${opening} ${emoji}` : opening;
+}
+
+// Do not train the style heuristic on drafts the creator accepted as-is.
+const generatedDrafts = new Set(
+  (Object.keys(greetings) as DraftContext[]).flatMap((context) =>
+    tones.flatMap((tone) =>
+      punctuationMarks.flatMap((mark) =>
+        (context === "appreciation"
+          ? [undefined, ...friendlyEmoji]
+          : [undefined]
+        ).map((emoji) => formatDraft(context, tone, mark, emoji)),
+      ),
+    ),
+  ),
+);
 
 export function makeReplyDraft(
   context: DraftContext,
@@ -81,7 +109,9 @@ export function makeReplyDraft(
 ) {
   const examples = recentReplies
     .map((body) => body.trim())
-    .filter((body) => body && !unavailable.test(body));
+    .filter(
+      (body) => body && !unavailable.test(body) && !generatedDrafts.has(body),
+    );
   const casual = examples.filter((body) =>
     /^(?:hey|hi|thanks|aw+|awesome|yep)\b/i.test(body),
   ).length;
@@ -95,14 +125,11 @@ export function makeReplyDraft(
   )
     ? "!"
     : ".";
-  const opening = `${greetings[context][tone]}${punctuation}`;
-
-  if (context === "lead")
-    return `${opening} Could you share a few more details?`;
   const emoji =
-    context === "appreciation" &&
-    friendlyEmoji.find((symbol) =>
-      repeated(examples.filter((body) => body.includes(symbol)).length),
-    );
-  return emoji ? `${opening} ${emoji}` : opening;
+    context === "appreciation"
+      ? friendlyEmoji.find((symbol) =>
+          repeated(examples.filter((body) => body.includes(symbol)).length),
+        )
+      : undefined;
+  return formatDraft(context, tone, punctuation, emoji);
 }
