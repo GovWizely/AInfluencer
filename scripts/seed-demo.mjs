@@ -51,6 +51,14 @@ const summary = await seedDemo(
   fixture,
   Date.now(),
   triageConfig(),
+  (completed, total) => {
+    const line = `Sorting threads with Claude… ${completed}/${total}`;
+    if (process.stdout.isTTY) {
+      process.stdout.write(`\r${line}${completed === total ? "\n" : ""}`);
+    } else if (completed % 10 === 0 || completed === total) {
+      console.log(line);
+    }
+  },
 );
 console.log(
   `${created ? "Created" : "Found"} ${user.email}; seeded ${summary.accounts} accounts, ${summary.posts} posts, ${summary.conversations} conversations, ${summary.messages} messages.`,
