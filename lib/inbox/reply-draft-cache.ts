@@ -7,7 +7,7 @@ import {
   getRecentCreatorReplies,
   getRecentPostCaptions,
 } from "./queries";
-import type { getReplyTarget } from "./reply-draft";
+import { getReplyTarget } from "./reply-draft";
 import {
   generateReplyDraft,
   type replyDraftConfig,
@@ -56,17 +56,23 @@ export async function getOrGenerateReplyDraft(
 
   let body: string | null = null;
   try {
-    const [style, captions] = await Promise.all([
-      getRecentCreatorReplies(conversation.account.id, conversation.kind),
-      getRecentPostCaptions(conversation.account.id),
-    ]);
-    const posts = [
-      ...new Set([conversation.post?.caption ?? "", ...captions]),
-    ].filter(Boolean);
-    ({ body } = await generateReplyDraft(
-      { ...target, style, posts, category: conversation.category },
-      config,
-    ));
+    // Recheck after claiming so a snapshot taken before an unsend can't
+    // create a draft after the database has already purged the old cache.
+    const current = await getConversation(conversation.id);
+    const latest = current && getReplyTarget(current);
+    if (current && latest && latest.key === target.key) {
+      const [style, captions] = await Promise.all([
+        getRecentCreatorReplies(current.account.id, current.kind),
+        getRecentPostCaptions(current.account.id),
+      ]);
+      const posts = [
+        ...new Set([current.post?.caption ?? "", ...captions]),
+      ].filter(Boolean);
+      ({ body } = await generateReplyDraft(
+        { ...latest, style, posts, category: current.category },
+        config,
+      ));
+    }
   } catch {
     console.warn("Suggested reply generation unavailable");
   }
@@ -74,7 +80,9 @@ export async function getOrGenerateReplyDraft(
     .from("reply_drafts")
     .update({ body, finished_at: new Date().toISOString() })
     .match(key)
-    .eq("requested_at", requestedAt);
+    .eq("requested_at", requestedAt)
+    .select("body")
+    .maybeSingle();
   if (saved.error) throw saved.error;
-  return body ? { body } : null;
+  return saved.data?.body ? { body: saved.data.body } : null;
 }

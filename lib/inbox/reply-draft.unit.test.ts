@@ -45,12 +45,18 @@ it("targets the latest visible incoming DM and includes the preceding conversati
   ).toBe(inbound.body);
 });
 
-it("keys a draft to its incoming message and invalidates it if the text changes", () => {
+it("keys a draft to the incoming message and its visible conversation context", () => {
   const key = getReplyTarget({ ...dm, messages: [inbound] })?.key;
   expect(key).toMatch(/^[a-f0-9]{64}$/);
-  expect(getReplyTarget({ ...dm, messages: [outbound, inbound] })?.key).toBe(
-    key,
-  );
+  expect(
+    getReplyTarget({ ...dm, messages: [outbound, inbound] })?.key,
+  ).not.toBe(key);
+  expect(
+    getReplyTarget({
+      ...dm,
+      messages: [{ ...outbound, is_unsent: true }, inbound],
+    })?.key,
+  ).toBe(key);
   expect(
     getReplyTarget({ ...dm, messages: [{ ...inbound, id: "other" }] })?.key,
   ).not.toBe(key);

@@ -51,20 +51,21 @@ export function getReplyTarget(conversation: {
     unavailable.test(target.body.trim())
   )
     return null;
+  const history = comment
+    ? []
+    : visible
+        .slice(-6, -1)
+        .filter((m) => !unavailable.test(m.body))
+        .map((m) => ({
+          author: m.direction === "outbound" ? "creator" : "fan",
+          text: m.body,
+        }));
   return {
     key: createHash("sha256")
-      .update(JSON.stringify(["reply-v1", target.id, target.body]))
+      .update(JSON.stringify(["reply-v1", target.id, target.body, history]))
       .digest("hex"),
     latest: target.body,
     comment,
-    history: comment
-      ? []
-      : visible
-          .slice(-6, -1)
-          .filter((m) => !unavailable.test(m.body))
-          .map((m) => ({
-            author: m.direction === "outbound" ? "creator" : "fan",
-            text: m.body,
-          })),
+    history,
   };
 }

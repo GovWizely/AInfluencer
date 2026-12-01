@@ -204,7 +204,13 @@ it("loads eight same-channel creator replies after excluding newer generated and
   ).toEqual([]);
 });
 
-it("makes one provider call for concurrent opens and reuses the saved draft", async () => {
+it.each([
+  ["reuses the draft across concurrent opens", false],
+  [
+    "purges cached drafts and discards in-flight results when an earlier message is unsent",
+    true,
+  ],
+])("%s", async (_, unsend) => {
   const { user, client } = await setupUser("inbox-draft-cache");
   await seedDemo(admin, user.id, smallFixture);
   const thread = await conversationFor(user.id);
@@ -221,7 +227,11 @@ it("makes one provider call for concurrent opens and reuses the saved draft", as
     started.resolve();
     return generation.promise;
   });
-  createClient.mockResolvedValueOnce(client).mockResolvedValueOnce(client);
+  generate.mockClear();
+  createClient
+    .mockResolvedValueOnce(client)
+    .mockResolvedValueOnce(client)
+    .mockResolvedValueOnce(client);
   const first = getOrGenerateReplyDraft(conversation, target, config);
   await Promise.race([
     started.promise,
@@ -232,6 +242,34 @@ it("makes one provider call for concurrent opens and reuses the saved draft", as
   let concurrent;
   try {
     concurrent = await getOrGenerateReplyDraft(conversation, target, config);
+    if (unsend) {
+      expect(
+        (
+          await admin.from("reply_drafts").insert({
+            conversation_id: thread.id,
+            target_key: "earlier-draft",
+            body: "Earlier private text",
+          })
+        ).error,
+      ).toBeNull();
+      expect(
+        (
+          await admin
+            .from("messages")
+            .update({
+              body: "This message was unsent on Instagram.",
+              is_unsent: true,
+            })
+            .eq("id", conversation.messages[0].id)
+        ).error,
+      ).toBeNull();
+      const drafts = await client
+        .from("reply_drafts")
+        .select("body")
+        .eq("conversation_id", thread.id);
+      expect(drafts.error).toBeNull();
+      expect(drafts.data).toEqual([]);
+    }
   } finally {
     generation.resolve({
       ...expected,
@@ -239,10 +277,11 @@ it("makes one provider call for concurrent opens and reuses the saved draft", as
     });
   }
   expect(concurrent).toEqual({ pending: true });
-  await expect(first).resolves.toEqual(expected);
+  await expect(first).resolves.toEqual(unsend ? null : expected);
+  if (unsend) createClient.mockResolvedValueOnce(client);
   await expect(
     getOrGenerateReplyDraft(conversation, target, config),
-  ).resolves.toEqual(expected);
+  ).resolves.toEqual(unsend ? null : expected);
   expect(generate).toHaveBeenCalledTimes(1);
 });
 
