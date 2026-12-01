@@ -42,19 +42,16 @@ function externalKey(conversation: Conversation) {
   ]);
 }
 
-function senderKey(
-  conversation: Conversation,
-  knownHandles: Map<string, string>,
-) {
+function senderAliases(conversation: Conversation) {
   const id = externalKey(conversation);
-  // A known author ID can connect a username to a row whose webhook omitted it.
-  const handle = (id && knownHandles.get(id)) || username(conversation);
-  if (handle) {
-    return JSON.stringify([conversation.account.platform, "handle", handle]);
-  }
-  if (id) return id;
+  const handle = username(conversation);
+  const aliases = [
+    id,
+    handle && JSON.stringify([conversation.account.platform, "handle", handle]),
+  ].filter((alias): alias is string => !!alias);
+  if (aliases.length) return aliases;
   // Never merge unrelated people just because their display names match.
-  return JSON.stringify(["conversation", conversation.id]);
+  return [JSON.stringify(["conversation", conversation.id])];
 }
 
 function messageTime(conversation: Conversation) {
@@ -67,17 +64,27 @@ function messageTime(conversation: Conversation) {
 export function groupConversations(
   conversations: Conversation[],
 ): SenderGroup[] {
-  // Resolve usernames first so grouping doesn't depend on webhook arrival order.
-  // Facebook/YouTube labels may only be display names, not unique usernames.
-  const knownHandles = new Map<string, string>();
+  // Link all known IDs and usernames, including old usernames, before grouping.
+  // A single preferred handle loses links when a sender renames their account.
+  const aliases = new Map<string, string>();
+  function resolve(alias: string): string {
+    const parent = aliases.get(alias);
+    if (!parent) return alias;
+    const root = resolve(parent);
+    aliases.set(alias, root);
+    return root;
+  }
   for (const conversation of conversations) {
-    const id = externalKey(conversation);
-    const handle = username(conversation);
-    if (id && handle) knownHandles.set(id, handle);
+    const [first, ...rest] = senderAliases(conversation);
+    const root = resolve(first);
+    for (const alias of rest) {
+      const other = resolve(alias);
+      if (other !== root) aliases.set(other, root);
+    }
   }
   const groups = new Map<string, SenderGroup>();
   for (const conversation of conversations) {
-    const key = senderKey(conversation, knownHandles);
+    const key = resolve(senderAliases(conversation)[0]);
     let group = groups.get(key);
     if (!group) {
       group = {

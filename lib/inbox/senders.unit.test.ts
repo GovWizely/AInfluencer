@@ -123,6 +123,29 @@ describe("groupConversations", () => {
     expect(groups).toHaveLength(6);
   });
 
+  it.each([false, true])(
+    "links renamed authors to ID-less rows across accounts (reverse: %s)",
+    (reverse) => {
+      const conversations = [
+        thread("new-with-id", {
+          participant_external_id: "fan-1",
+          participant_handle: "brightlamp.new",
+        }),
+        thread("old-with-id", { participant_external_id: "fan-1" }),
+        thread("new-without-id", {
+          participant_handle: "brightlamp.new",
+          account: { id: "dani", handle: "dani", platform: "instagram" },
+        }),
+        thread("old-without-id"),
+      ];
+      const groups = groupConversations(
+        reverse ? conversations.toReversed() : conversations,
+      );
+      expect(groups).toHaveLength(1);
+      expect(groups[0].conversations).toHaveLength(4);
+    },
+  );
+
   it("handles no conversations and null timestamps without marking a group unread", () => {
     expect(groupConversations([])).toEqual([]);
     const old = thread("no-date", {
