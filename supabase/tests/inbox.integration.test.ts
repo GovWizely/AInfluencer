@@ -115,18 +115,19 @@ it("loads only the eight newest visible creator replies on the selected account"
       { ...sample, key: "creator-2", handle: "other.creator" },
     ],
   });
-  const { data: threads, error: threadError } = await client
-    .from("conversations")
-    .select("id, account_id, account:social_accounts!inner(handle)");
-  expect(threadError).toBeNull();
-  const primary = threads?.find(
-    ({ account }) => account.handle === sample.handle,
-  );
-  const other = threads?.find(
-    ({ account }) => account.handle === "other.creator",
-  );
-  if (!primary || !other)
-    throw new Error("Could not find both sample accounts");
+  async function threadFor(handle: string) {
+    const { data, error } = await client
+      .from("conversations")
+      .select("id, account_id, account:social_accounts!inner(handle)")
+      .eq("account.handle", handle)
+      .single();
+    if (error) throw error;
+    return data;
+  }
+  const [primary, other] = await Promise.all([
+    threadFor(sample.handle),
+    threadFor("other.creator"),
+  ]);
 
   const timestamp = (n: number) =>
     new Date(Date.now() + n * 1000).toISOString();
