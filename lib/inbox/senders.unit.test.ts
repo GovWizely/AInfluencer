@@ -113,4 +113,18 @@ describe("groupConversations", () => {
     expect(group.unreadCount).toBe(0);
     expect(group.conversations).toEqual([recent, old]);
   });
+
+  it("does not preview a newer spam thread outside Spam for a mixed sender", () => {
+    const lead = thread("lead");
+    const spam = thread("spam", {
+      category: "spam",
+      last_message_at: "2026-11-30T16:00:00Z",
+      last_message_preview: "Buy fake followers now",
+    });
+    const [mixed] = groupConversations([lead, spam]);
+    expect(mixed.latest).toBe(lead);
+    expect(mixed.conversations).toEqual([spam, lead]);
+    const [spamOnly] = groupConversations([spam]);
+    expect(spamOnly.latest).toBe(spam);
+  });
 });

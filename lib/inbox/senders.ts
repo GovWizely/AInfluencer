@@ -63,9 +63,14 @@ export function groupConversations(
     }
     group.conversations.push(conversation);
     if (isUnread(conversation)) group.unreadCount++;
+    // A mixed sender belongs outside Spam; don't surface its spam preview there.
+    const latestIsSpam = group.latest.category === "spam";
+    const nextIsSpam = conversation.category === "spam";
     if (
-      (conversation.last_message_at ?? "") >
-      (group.latest.last_message_at ?? "")
+      (latestIsSpam && !nextIsSpam) ||
+      (latestIsSpam === nextIsSpam &&
+        (conversation.last_message_at ?? "") >
+          (group.latest.last_message_at ?? ""))
     ) {
       group.latest = conversation;
     }
