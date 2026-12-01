@@ -84,7 +84,7 @@ export async function getConversation(id: string) {
   const { data, error } = await supabase
     .from("conversations")
     .select(
-      "id, kind, participant_handle, participant_name, last_inbound_at, read_at, category, triage_reason, post:posts(caption), account:social_accounts!inner(id, handle, display_name, external_id, platform), messages(id, direction, sent_by, body, sent_at)",
+      "id, external_id, kind, participant_handle, participant_name, last_inbound_at, read_at, category, triage_reason, post:posts(caption), account:social_accounts!inner(id, handle, display_name, external_id, platform), messages(id, external_id, direction, sent_by, body, sent_at, is_unsent)",
     )
     .eq("id", id)
     .order("sent_at", { referencedTable: "messages", ascending: false })
@@ -93,4 +93,42 @@ export async function getConversation(id: string) {
     .maybeSingle();
   if (error) throw new Error(`Failed to load conversation: ${error.message}`);
   return data && { ...data, messages: data.messages.toReversed() };
+}
+
+export async function getRecentCreatorReplies(accountId: string, kind: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("recent_creator_style_replies", {
+    target_account_id: accountId,
+    target_kind: kind,
+  });
+  if (error) {
+    console.warn("Could not load reply style examples", { code: error.code });
+    return [];
+  }
+  return data.map(({ body }) => body);
+}
+
+export async function getRecentPostCaptions(accountId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("posts")
+    .select("caption")
+    .eq("account_id", accountId)
+    .neq("caption", "")
+    .order("posted_at", { ascending: false })
+    .limit(4);
+  return data?.map(({ caption }) => caption) ?? [];
+}
+
+export async function getStoredReplyDraft(
+  conversationId: string,
+  targetKey: string,
+) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("reply_drafts")
+    .select("body")
+    .match({ conversation_id: conversationId, target_key: targetKey })
+    .maybeSingle();
+  return data?.body ?? "";
 }

@@ -10,7 +10,9 @@ import {
   isUnread,
   platformLabels,
 } from "@/lib/inbox/format";
-import { getConversation } from "@/lib/inbox/queries";
+import { getConversation, getStoredReplyDraft } from "@/lib/inbox/queries";
+import { getReplyTarget } from "@/lib/inbox/reply-draft";
+import { replyDraftConfig } from "@/lib/inbox/reply-generator.mjs";
 import {
   closedWindowMessage,
   isDemoAccount,
@@ -22,6 +24,7 @@ import { moveConversation, sendReply } from "../actions";
 import { MarkRead } from "../_components/mark-read";
 import { MoveConversationForm } from "../_components/move-conversation-form";
 import { ReplyForm } from "../_components/reply-form";
+import { suggestReply } from "../reply-draft-actions";
 
 export const metadata = { title: "Conversation · AInfluencer" };
 
@@ -59,10 +62,19 @@ async function Conversation({
   const youtube = accountPlatform === "youtube";
   const comment = conversation.kind === "comment";
   const platform = platformLabels[accountPlatform] ?? "Instagram";
+  const canReply =
+    demo || comment || replyWindowOpen(conversation.last_inbound_at);
   const replyUntil =
     !demo && !comment && conversation.last_inbound_at
       ? Date.parse(conversation.last_inbound_at) + replyWindowMs
       : undefined;
+  const draftKey =
+    canReply && replyDraftConfig()
+      ? getReplyTarget(conversation)?.key
+      : undefined;
+  const initialDraft = draftKey
+    ? await getStoredReplyDraft(conversation.id, draftKey)
+    : "";
 
   return (
     <>
@@ -142,10 +154,13 @@ async function Conversation({
         })}
       </ol>
 
-      {demo || comment || replyWindowOpen(conversation.last_inbound_at) ? (
+      {canReply ? (
         <ReplyForm
-          key={replyUntil}
+          key={conversation.id}
           action={sendReply.bind(null, conversation.id)}
+          draftKey={draftKey}
+          initialDraft={initialDraft}
+          requestDraft={suggestReply.bind(null, conversation.id)}
           participant={name}
           demo={demo}
           platform={platform}

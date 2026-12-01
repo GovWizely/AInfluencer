@@ -70,6 +70,10 @@ Run `pnpm triage` with the server's Supabase environment to classify existing or
 
 Run `pnpm triage:eval --live` with `ANTHROPIC_API_KEY` in the environment or `.env.local` to score Claude against the same fixture. The command reports how many threads fell back to keyword rules and exits nonzero if any did. Configured Claude calls that fall back also emit a server warning without logging message content or credentials.
 
+### Suggested replies
+
+Set server-only `ENABLE_AI_REPLY_DRAFTS=true` and `ANTHROPIC_API_KEY` to enable editable suggestions when creators open eligible unanswered messages or comments. The feature sends bounded excerpts of the target conversation, recent creator-written replies from the same account and channel type, and public captions to Anthropic. It defaults to Claude Haiku (override with `REPLY_DRAFT_MODEL`). The app only generates on open, caches a successful draft for the same incoming message, and never sends it automatically. Without a provider or on failure, creators can still write and send a reply manually.
+
 ## How auth works
 
 | Piece                                       | Purpose                                                                                     |

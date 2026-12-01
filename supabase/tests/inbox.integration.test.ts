@@ -2,7 +2,14 @@ import { readFileSync } from "node:fs";
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { getConversation, listConversations } from "@/lib/inbox/queries";
+import {
+  getConversation,
+  getRecentCreatorReplies,
+  listConversations,
+} from "@/lib/inbox/queries";
+import { getOrGenerateReplyDraft } from "@/lib/inbox/reply-draft-cache";
+import { getReplyTarget } from "@/lib/inbox/reply-draft";
+import { generateReplyDraft } from "@/lib/inbox/reply-generator.mjs";
 import { triageConversation } from "@/lib/inbox/triage.mjs";
 import { findOrCreateUser, seedDemo } from "@/scripts/demo/seed.mjs";
 
@@ -18,6 +25,8 @@ const created: string[] = [];
 const createClient = vi.hoisted(() => vi.fn());
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => admin }));
+vi.mock("@/lib/inbox/reply-generator.mjs", { spy: true });
 
 afterAll(async () => {
   await Promise.all(created.map(deleteUser));
@@ -99,6 +108,199 @@ it("loads the latest 100 messages and displays them oldest to newest", async () 
   expect(conversation?.messages.map(({ body }) => body)).toEqual(
     Array.from({ length: 100 }, (_, n) => `message ${n + 2}`),
   );
+});
+
+it("loads eight same-channel creator replies after excluding newer generated and unsent replies", async () => {
+  const { user, client } = await setupUser("inbox-draft-style");
+  const { client: outsider } = await setupUser("inbox-draft-outsider");
+  const [sample] = smallFixture.accounts;
+  await seedDemo(admin, user.id, {
+    accounts: [
+      sample,
+      { ...sample, key: "creator-2", handle: "other.creator" },
+    ],
+  });
+  async function threadFor(handle: string) {
+    const { data, error } = await client
+      .from("conversations")
+      .select("id, account_id, kind, account:social_accounts!inner(handle)")
+      .eq("account.handle", handle)
+      .single();
+    if (error) throw error;
+    return data;
+  }
+  const [primary, other] = await Promise.all([
+    threadFor(sample.handle),
+    threadFor("other.creator"),
+  ]);
+
+  const timestamp = (n: number) =>
+    new Date(Date.now() + n * 1000).toISOString();
+  const generated = Array.from({ length: 9 }, (_, n) => ({
+    conversation_id: primary.id,
+    target_key: `key ${n}`,
+    body: `generated ${n}`,
+  }));
+  expect((await admin.from("reply_drafts").insert(generated)).error).toBeNull();
+  expect((await client.from("reply_drafts").select("body")).data).toHaveLength(
+    9,
+  );
+  expect((await outsider.from("reply_drafts").select("body")).data).toEqual([]);
+  expect(
+    (
+      await client.from("reply_drafts").insert({
+        conversation_id: primary.id,
+        target_key: "forged",
+        body: "forged",
+      })
+    ).error?.code,
+  ).toBe("42501");
+  const { error } = await admin.from("messages").insert([
+    ...Array.from({ length: 9 }, (_, n) => ({
+      conversation_id: primary.id,
+      direction: "outbound",
+      sent_by: "creator",
+      body: `reply ${n}`,
+      sent_at: timestamp(n),
+      is_unsent: false,
+    })),
+    ...generated.map(({ conversation_id, body }, n) => ({
+      conversation_id,
+      direction: "outbound",
+      sent_by: "creator",
+      body,
+      sent_at: timestamp(n + 12),
+      is_unsent: false,
+    })),
+    {
+      conversation_id: other.id,
+      direction: "outbound",
+      sent_by: "creator",
+      body: "other account",
+      sent_at: timestamp(10),
+      is_unsent: false,
+    },
+    {
+      conversation_id: primary.id,
+      direction: "outbound",
+      sent_by: "creator",
+      body: "unsent reply",
+      sent_at: timestamp(11),
+      is_unsent: true,
+    },
+  ]);
+  expect(error).toBeNull();
+  createClient.mockResolvedValueOnce(client);
+  expect(
+    await getRecentCreatorReplies(primary.account_id, primary.kind),
+  ).toEqual(Array.from({ length: 8 }, (_, n) => `reply ${8 - n}`));
+  createClient.mockResolvedValueOnce(outsider);
+  expect(
+    await getRecentCreatorReplies(primary.account_id, primary.kind),
+  ).toEqual([]);
+  createClient.mockResolvedValueOnce(client);
+  expect(
+    await getRecentCreatorReplies(primary.account_id, "unrelated"),
+  ).toEqual([]);
+
+  const messages = await admin
+    .from("messages")
+    .update({ is_unsent: true, body: "This message was unsent on Instagram." })
+    .eq("conversation_id", primary.id)
+    .eq("direction", "inbound");
+  expect(messages.error).toBeNull();
+  expect((await client.from("reply_drafts").select("body")).data).toEqual([]);
+  const resync = await admin
+    .from("messages")
+    .update({ body: "generated 8" })
+    .eq("conversation_id", primary.id)
+    .eq("body", "generated 8");
+  expect(resync.error).toBeNull();
+  createClient.mockResolvedValueOnce(client);
+  expect(
+    await getRecentCreatorReplies(primary.account_id, primary.kind),
+  ).toEqual(Array.from({ length: 8 }, (_, n) => `reply ${8 - n}`));
+});
+
+it.each([
+  ["reuses the draft across concurrent opens", false],
+  [
+    "purges cached drafts and discards in-flight results when an earlier message is unsent",
+    true,
+  ],
+])("%s", async (_, unsend) => {
+  const { user, client } = await setupUser("inbox-draft-cache");
+  await seedDemo(admin, user.id, smallFixture);
+  const thread = await conversationFor(user.id);
+  createClient.mockResolvedValueOnce(client);
+  const conversation = (await getConversation(thread.id))!;
+  const target = getReplyTarget(conversation)!;
+  expect(target.latest).toBe("latest");
+  const config = { apiKey: "unused", model: "mock" };
+  const expected = { body: "Try starting by the window." };
+  const generation =
+    Promise.withResolvers<Awaited<ReturnType<typeof generateReplyDraft>>>();
+  const started = Promise.withResolvers<void>();
+  const generate = vi.mocked(generateReplyDraft).mockImplementationOnce(() => {
+    started.resolve();
+    return generation.promise;
+  });
+  generate.mockClear();
+  createClient
+    .mockResolvedValueOnce(client)
+    .mockResolvedValueOnce(client)
+    .mockResolvedValueOnce(client);
+  const first = getOrGenerateReplyDraft(conversation, target, config);
+  await Promise.race([
+    started.promise,
+    first.then(() => {
+      throw new Error("Finished before calling the provider");
+    }),
+  ]);
+  let concurrent;
+  try {
+    concurrent = await getOrGenerateReplyDraft(conversation, target, config);
+    if (unsend) {
+      expect(
+        (
+          await admin.from("reply_drafts").insert({
+            conversation_id: thread.id,
+            target_key: "earlier-draft",
+            body: "Earlier private text",
+          })
+        ).error,
+      ).toBeNull();
+      expect(
+        (
+          await admin
+            .from("messages")
+            .update({
+              body: "This message was unsent on Instagram.",
+              is_unsent: true,
+            })
+            .eq("id", conversation.messages[0].id)
+        ).error,
+      ).toBeNull();
+      const drafts = await client
+        .from("reply_drafts")
+        .select("body")
+        .eq("conversation_id", thread.id);
+      expect(drafts.error).toBeNull();
+      expect(drafts.data).toEqual([]);
+    }
+  } finally {
+    generation.resolve({
+      ...expected,
+      usage: { input_tokens: 20, output_tokens: 10 },
+    });
+  }
+  expect(concurrent).toEqual({ pending: true });
+  await expect(first).resolves.toEqual(unsend ? null : expected);
+  if (unsend) createClient.mockResolvedValueOnce(client);
+  await expect(
+    getOrGenerateReplyDraft(conversation, target, config),
+  ).resolves.toEqual(unsend ? null : expected);
+  expect(generate).toHaveBeenCalledTimes(1);
 });
 
 it("reclassifies new inbound messages but preserves a creator's move", async () => {

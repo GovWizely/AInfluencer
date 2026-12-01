@@ -214,6 +214,7 @@ export type Database = {
           direction: string;
           external_id: string | null;
           id: string;
+          is_unchanged_draft: boolean;
           is_unsent: boolean;
           sent_at: string;
           sent_by: string;
@@ -226,6 +227,7 @@ export type Database = {
           direction: string;
           external_id?: string | null;
           id?: string;
+          is_unchanged_draft?: boolean;
           is_unsent?: boolean;
           sent_at?: string;
           sent_by: string;
@@ -237,6 +239,7 @@ export type Database = {
           direction?: string;
           external_id?: string | null;
           id?: string;
+          is_unchanged_draft?: boolean;
           is_unsent?: boolean;
           sent_at?: string;
           sent_by?: string;
@@ -318,6 +321,39 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [];
+      };
+      reply_drafts: {
+        Row: {
+          body: string | null;
+          conversation_id: string;
+          finished_at: string | null;
+          requested_at: string;
+          target_key: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body?: string | null;
+          conversation_id: string;
+          finished_at?: string | null;
+          requested_at?: string;
+          target_key: string;
+        };
+        Update: {
+          body?: string | null;
+          conversation_id?: string;
+          finished_at?: string | null;
+          requested_at?: string;
+          target_key?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "reply_drafts_conversation_id_fkey";
+            columns: ["conversation_id"];
+            isOneToOne: false;
+            referencedRelation: "conversations";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       social_accounts: {
         Row: {
@@ -421,6 +457,12 @@ export type Database = {
       owns_conversation: {
         Args: { target_conversation_id: string };
         Returns: boolean;
+      };
+      recent_creator_style_replies: {
+        Args: { target_account_id: string; target_kind: string };
+        Returns: {
+          body: string;
+        }[];
       };
       store_youtube_comments: { Args: { comments: Json }; Returns: undefined };
     };

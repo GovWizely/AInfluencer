@@ -144,6 +144,21 @@ export async function seedFacebookSample(ownerId: string, handle: string) {
   if (error) throw error;
 
   const now = Date.now();
+  const { data: post, error: postError } = await admin
+    .from("posts")
+    .upsert(
+      {
+        account_id: data.id,
+        external_id: "sample-fb-post",
+        caption:
+          "I'm pinning the full home-studio checklist on this Page on Friday. First three things: window light, a quiet corner and a quick audio check.",
+        posted_at: new Date(now - 86_400_000).toISOString(),
+      },
+      { onConflict: "account_id,external_id" },
+    )
+    .select("id")
+    .single();
+  if (postError) throw postError;
   const stored: string[] = [];
   for (const [index, thread] of sampleThreads.entries()) {
     const { data: conversation, error: convError } = await admin
@@ -155,6 +170,7 @@ export async function seedFacebookSample(ownerId: string, handle: string) {
           participant_handle: thread.name,
           participant_name: thread.name,
           kind: "comment",
+          post_id: post.id,
         },
         { onConflict: "account_id,external_id" },
       )
