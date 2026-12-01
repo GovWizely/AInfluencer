@@ -202,6 +202,24 @@ it("loads eight same-channel creator replies after excluding newer generated and
   expect(
     await getRecentCreatorReplies(primary.account_id, "unrelated"),
   ).toEqual([]);
+
+  const messages = await admin
+    .from("messages")
+    .update({ is_unsent: true, body: "This message was unsent on Instagram." })
+    .eq("conversation_id", primary.id)
+    .eq("direction", "inbound");
+  expect(messages.error).toBeNull();
+  expect((await client.from("reply_drafts").select("body")).data).toEqual([]);
+  const resync = await admin
+    .from("messages")
+    .update({ body: "generated 8" })
+    .eq("conversation_id", primary.id)
+    .eq("body", "generated 8");
+  expect(resync.error).toBeNull();
+  createClient.mockResolvedValueOnce(client);
+  expect(
+    await getRecentCreatorReplies(primary.account_id, primary.kind),
+  ).toEqual(Array.from({ length: 8 }, (_, n) => `reply ${8 - n}`));
 });
 
 it.each([
