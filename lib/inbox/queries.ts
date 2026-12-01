@@ -42,7 +42,7 @@ export async function listConversations({
     let query = supabase
       .from("conversations")
       .select(
-        "id, kind, participant_handle, participant_name, last_message_at, last_inbound_at, last_message_preview, read_at, category, account:social_accounts!inner(id, handle, platform)",
+        "id, kind, participant_handle, participant_name, participant_external_id, last_message_at, last_inbound_at, last_message_preview, read_at, category, account:social_accounts!inner(id, handle, platform)",
       )
       .order("triage_rank")
       .order("last_message_at", { ascending: false, nullsFirst: false })
