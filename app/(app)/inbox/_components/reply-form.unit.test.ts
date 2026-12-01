@@ -12,7 +12,8 @@ it.each([
   const html = renderToStaticMarkup(
     createElement(ReplyForm, {
       action,
-      draft,
+      initialDraft: draft,
+      requestDraft: vi.fn(),
       participant: "Viewer",
       demo: false,
       platform: "YouTube",

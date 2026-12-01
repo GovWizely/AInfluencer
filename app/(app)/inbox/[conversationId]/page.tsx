@@ -10,11 +10,11 @@ import {
   isUnread,
   platformLabels,
 } from "@/lib/inbox/format";
-import { getConversation, getRecentCreatorReplies } from "@/lib/inbox/queries";
-import { makeReplyDraft, replyDraftContext } from "@/lib/inbox/reply-draft";
+import { getConversation, getStoredReplyDraft } from "@/lib/inbox/queries";
+import { getReplyTarget } from "@/lib/inbox/reply-draft";
+import { replyDraftConfig } from "@/lib/inbox/reply-generator.mjs";
 import {
   closedWindowMessage,
-  instagramCommentId,
   isDemoAccount,
   replyWindowMs,
   replyWindowOpen,
@@ -24,6 +24,7 @@ import { moveConversation, sendReply } from "../actions";
 import { MarkRead } from "../_components/mark-read";
 import { MoveConversationForm } from "../_components/move-conversation-form";
 import { ReplyForm } from "../_components/reply-form";
+import { suggestReply } from "../reply-draft-actions";
 
 export const metadata = { title: "Conversation · AInfluencer" };
 
@@ -67,24 +68,12 @@ async function Conversation({
     !demo && !comment && conversation.last_inbound_at
       ? Date.parse(conversation.last_inbound_at) + replyWindowMs
       : undefined;
-  const draftContext = canReply
-    ? replyDraftContext(conversation.messages, {
-        category: conversation.category,
-        comment,
-        originalCommentId:
-          comment && !demo
-            ? accountPlatform === "instagram"
-              ? (instagramCommentId(conversation.external_id) ??
-                conversation.external_id)
-              : conversation.external_id
-            : undefined,
-      })
-    : null;
-  const draft = draftContext
-    ? makeReplyDraft(
-        draftContext,
-        await getRecentCreatorReplies(conversation.account.id),
-      )
+  const draftKey =
+    canReply && replyDraftConfig()
+      ? getReplyTarget(conversation)?.key
+      : undefined;
+  const initialDraft = draftKey
+    ? await getStoredReplyDraft(conversation.id, draftKey)
     : "";
 
   return (
@@ -169,7 +158,9 @@ async function Conversation({
         <ReplyForm
           key={conversation.id}
           action={sendReply.bind(null, conversation.id)}
-          draft={draft}
+          draftKey={draftKey}
+          initialDraft={initialDraft}
+          requestDraft={suggestReply.bind(null, conversation.id)}
           participant={name}
           demo={demo}
           platform={platform}

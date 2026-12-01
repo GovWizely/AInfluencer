@@ -95,20 +95,40 @@ export async function getConversation(id: string) {
   return data && { ...data, messages: data.messages.toReversed() };
 }
 
-export async function getRecentCreatorReplies(accountId: string) {
+export async function getRecentCreatorReplies(accountId: string, kind: string) {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("messages")
-    .select("body, conversation:conversations!inner(account_id)")
-    .eq("conversation.account_id", accountId)
-    .eq("direction", "outbound")
-    .eq("is_unsent", false)
-    .order("sent_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(8);
+  const { data, error } = await supabase.rpc("recent_creator_style_replies", {
+    target_account_id: accountId,
+    target_kind: kind,
+  });
   if (error) {
     console.warn("Could not load reply style examples", { code: error.code });
     return [];
   }
   return data.map(({ body }) => body);
+}
+
+export async function getRecentPostCaptions(accountId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("posts")
+    .select("caption")
+    .eq("account_id", accountId)
+    .neq("caption", "")
+    .order("posted_at", { ascending: false })
+    .limit(4);
+  return data?.map(({ caption }) => caption) ?? [];
+}
+
+export async function getStoredReplyDraft(
+  conversationId: string,
+  targetKey: string,
+) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("reply_drafts")
+    .select("body")
+    .match({ conversation_id: conversationId, target_key: targetKey })
+    .maybeSingle();
+  return data?.body ?? "";
 }

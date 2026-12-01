@@ -1,87 +1,92 @@
 import { expect, it } from "vitest";
 
-import { makeReplyDraft, replyDraftContext } from "./reply-draft";
+import { getReplyTarget } from "./reply-draft";
 
 const inbound = {
+  id: "inbound",
   direction: "inbound",
-  body: "What's your setup? I'd love to know!",
+  body: "What's your setup?",
   is_unsent: false,
   external_id: "original",
 };
-const outbound = { ...inbound, direction: "outbound", external_id: "answer" };
-const dm = { category: null, comment: false };
-const comment = {
+const outbound = {
+  ...inbound,
+  id: "outbound",
+  direction: "outbound",
+  external_id: "answer",
+  body: "I use a window and a desk lamp.",
+};
+const dm = {
   category: null,
-  comment: true,
-  originalCommentId: "original",
+  kind: "dm",
+  external_id: "original",
+  last_inbound_at: new Date().toISOString(),
+  account: { external_id: "creator", platform: "instagram" },
+};
+const comment = {
+  ...dm,
+  kind: "comment",
+  account: { external_id: "page", platform: "facebook" },
 };
 
-it("targets the most recent incoming DM if it still needs an answer", () => {
-  expect(replyDraftContext([outbound, inbound], dm)).toBe("question");
-  expect(replyDraftContext([inbound, outbound], dm)).toBeNull();
+it("targets the latest visible incoming DM and includes the preceding conversation", () => {
   expect(
-    replyDraftContext([inbound, { ...outbound, is_unsent: true }], dm),
-  ).toBe("question");
-  expect(replyDraftContext([inbound], { ...dm, category: "sales_lead" })).toBe(
-    "lead",
-  );
+    getReplyTarget({ ...dm, messages: [outbound, inbound] }),
+  ).toMatchObject({
+    latest: inbound.body,
+    history: [{ author: "creator", text: outbound.body }],
+  });
+  expect(getReplyTarget({ ...dm, messages: [inbound, outbound] })).toBeNull();
+  expect(
+    getReplyTarget({
+      ...dm,
+      messages: [inbound, { ...outbound, is_unsent: true }],
+    })?.latest,
+  ).toBe(inbound.body);
 });
 
-it("skips spam, deleted-only, and unavailable messages", () => {
-  expect(replyDraftContext([inbound], { ...dm, category: "spam" })).toBeNull();
-  expect(replyDraftContext([{ ...inbound, is_unsent: true }], dm)).toBeNull();
+it("keys a draft to its incoming message and invalidates it if the text changes", () => {
+  const key = getReplyTarget({ ...dm, messages: [inbound] })?.key;
+  expect(key).toMatch(/^[a-f0-9]{64}$/);
+  expect(getReplyTarget({ ...dm, messages: [outbound, inbound] })?.key).toBe(
+    key,
+  );
   expect(
-    replyDraftContext(
-      [{ ...inbound, body: "View this comment on TikTok." }],
-      dm,
-    ),
+    getReplyTarget({ ...dm, messages: [{ ...inbound, id: "other" }] })?.key,
+  ).not.toBe(key);
+  expect(
+    getReplyTarget({ ...dm, messages: [{ ...inbound, body: "Correction" }] })
+      ?.key,
+  ).not.toBe(key);
+});
+
+it("does not draft for spam, unavailable messages, unsent messages or a closed DM window", () => {
+  expect(
+    getReplyTarget({ ...dm, category: "spam", messages: [inbound] }),
   ).toBeNull();
-  expect(replyDraftContext([], dm)).toBeNull();
+  expect(
+    getReplyTarget({ ...dm, last_inbound_at: null, messages: [inbound] }),
+  ).toBeNull();
+  for (const message of [
+    { ...inbound, is_unsent: true },
+    { ...inbound, body: " " },
+    { ...inbound, body: "View this message on Instagram." },
+  ]) {
+    expect(getReplyTarget({ ...dm, messages: [message] })).toBeNull();
+  }
 });
 
-it("uses the original public comment and skips it if it is missing or already answered", () => {
+it("drafts only for the unanswered original public comment, not a nested reply", () => {
   const nested = { ...inbound, external_id: "nested", body: "Great video!" };
-  expect(replyDraftContext([inbound, nested], comment)).toBe("question");
-  expect(replyDraftContext([nested], comment)).toBeNull();
-  expect(replyDraftContext([inbound, outbound, nested], comment)).toBeNull();
-  expect(replyDraftContext([nested], { category: null, comment: true })).toBe(
-    "appreciation",
-  );
-});
-
-it("matches repeated tone cues without copying personal details", () => {
   expect(
-    makeReplyDraft("appreciation", [
-      "Hey, Jules! 🙌",
-      "Thanks, Casey! 🙌",
-      "You too!",
-    ]),
-  ).toBe("Aw, thanks so much! 🙌");
+    getReplyTarget({ ...comment, messages: [inbound, nested] }),
+  ).toMatchObject({
+    latest: inbound.body,
+    comment: true,
+    history: [],
+  });
+  expect(getReplyTarget({ ...comment, messages: [nested] })).toBeNull();
   expect(
-    makeReplyDraft("question", ["Hello, Jules.", "Thank you, Casey."]),
-  ).toBe("Thank you for your question.");
-  expect(makeReplyDraft("general", ["Hey, Jules! 🙌"])).toBe(
-    "Thanks for reaching out.",
-  );
-  expect(makeReplyDraft("lead", [])).toBe(
-    "Thanks for reaching out. Could you share a few more details?",
-  );
-});
-
-it("does not learn a creator's voice from unchanged suggestions", () => {
-  const acceptedDrafts = [
-    makeReplyDraft("question", []),
-    makeReplyDraft("lead", []),
-    makeReplyDraft("appreciation", ["Hey, Jules! 🙌", "Thanks, Casey! 🙌"]),
-  ];
-  expect(makeReplyDraft("appreciation", acceptedDrafts)).toBe(
-    "Thanks for the kind words.",
-  );
-  expect(
-    makeReplyDraft("question", [
-      ...acceptedDrafts,
-      "Hello, Jules.",
-      "Thank you, Casey.",
-    ]),
-  ).toBe("Thank you for your question.");
+    getReplyTarget({ ...comment, messages: [inbound, outbound, nested] }),
+  ).toBeNull();
 });

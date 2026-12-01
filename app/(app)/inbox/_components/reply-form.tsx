@@ -9,7 +9,11 @@ import type { ReplyFormState } from "../actions";
 
 type ReplyFormProps = {
   action: (prev: ReplyFormState, formData: FormData) => Promise<ReplyFormState>;
-  draft: string;
+  draftKey?: string;
+  initialDraft: string;
+  requestDraft: (
+    key: string,
+  ) => Promise<{ body: string } | { pending: true } | null>;
   participant: string;
   demo: boolean;
   platform: string;
@@ -21,7 +25,9 @@ const initialState: ReplyFormState = { error: null };
 
 export function ReplyForm({
   action,
-  draft,
+  draftKey,
+  initialDraft,
+  requestDraft,
   participant,
   demo,
   platform,
@@ -31,6 +37,12 @@ export function ReplyForm({
   const [state, formAction, pending] = useActionState(action, initialState);
   const [edit, setEdit] = useState<{ state: ReplyFormState; body: string }>();
   const [expiredDeadline, setExpiredDeadline] = useState<number>();
+  const [suggestion, setSuggestion] = useState<{ key: string; body: string }>();
+  const draft =
+    draftKey && suggestion?.key === draftKey ? suggestion.body : initialDraft;
+  const waitingForDraft = Boolean(
+    draftKey && !initialDraft && suggestion?.key !== draftKey,
+  );
   const suggested = state === initialState && edit?.state !== state;
   const body =
     edit?.state === state
@@ -46,6 +58,29 @@ export function ReplyForm({
     );
     return () => window.clearTimeout(timer);
   }, [replyUntil]);
+
+  useEffect(() => {
+    if (!draftKey || !waitingForDraft || expired) return;
+    let active = true;
+    let timer: number | undefined;
+    async function request(key: string, retries: number) {
+      const result = await requestDraft(key).catch(() => null);
+      if (!active) return;
+      if (result && "pending" in result && retries > 0) {
+        timer = window.setTimeout(() => void request(key, retries - 1), 1800);
+      } else {
+        setSuggestion({
+          key,
+          body: result && "body" in result ? result.body : "",
+        });
+      }
+    }
+    void request(draftKey, 4);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [draftKey, waitingForDraft, expired, requestDraft]);
 
   return (
     <form action={formAction} className="flex flex-col gap-2" noValidate>
@@ -75,7 +110,11 @@ export function ReplyForm({
         ) : (
           <p id="reply-hint" className="text-xs text-neutral-500">
             {draft && suggested && !expired ? (
-              <>Suggested draft. Review before sending. </>
+              <span role="status">
+                Suggested draft. Review before sending.{" "}
+              </span>
+            ) : waitingForDraft && suggested && !expired ? (
+              <span role="status">Preparing a suggested reply… </span>
             ) : null}
             {expired
               ? closedWindowMessage

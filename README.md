@@ -72,7 +72,7 @@ Run `pnpm triage:eval --live` with `ANTHROPIC_API_KEY` in the environment or `.e
 
 ### Suggested replies
 
-The reply box opens with an editable draft for eligible unanswered messages and comments. Short English templates use the latest DM or original comment and match simple tone cues from up to eight recent replies on that social account. With no clear style, the draft uses neutral wording. Drafting uses no model calls, adds no provider cost, and never sends a reply automatically.
+Set server-only `ENABLE_AI_REPLY_DRAFTS=true` and `ANTHROPIC_API_KEY` to enable editable suggestions when creators open eligible unanswered messages or comments. The feature sends bounded excerpts of the target conversation, recent creator-written replies from the same account and channel type, and public captions to Anthropic. It defaults to Claude Haiku (override with `REPLY_DRAFT_MODEL`). The app only generates on open, caches a successful draft for the same incoming message, and never sends it automatically. Without a provider or on failure, creators can still write and send a reply manually.
 
 ## How auth works
 
