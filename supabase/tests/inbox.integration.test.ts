@@ -138,6 +138,7 @@ it("loads only the eight newest visible creator replies on the selected account"
       sent_by: "creator",
       body: `reply ${n}`,
       sent_at: timestamp(n),
+      is_unsent: false,
     })),
     {
       conversation_id: other.id,
@@ -145,6 +146,7 @@ it("loads only the eight newest visible creator replies on the selected account"
       sent_by: "creator",
       body: "other account",
       sent_at: timestamp(10),
+      is_unsent: false,
     },
     {
       conversation_id: primary.id,
