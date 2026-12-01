@@ -60,30 +60,8 @@ function messageTime(conversation: Conversation) {
 export function groupConversations(
   conversations: Conversation[],
 ): SenderGroup[] {
-  // A username can link recipient-scoped IDs across accounts, unless we have
-  // evidence it changed owners: distinct author IDs within the SAME account.
-  const handleOwners = new Map<string, Map<string, Set<string>>>();
-  for (const conversation of conversations) {
-    const id = externalKey(conversation);
-    const handle = handleKey(conversation);
-    if (id && handle) {
-      const accounts =
-        handleOwners.get(handle) ?? new Map<string, Set<string>>();
-      const owners = accounts.get(conversation.account.id) ?? new Set<string>();
-      owners.add(id);
-      accounts.set(conversation.account.id, owners);
-      handleOwners.set(handle, accounts);
-    }
-  }
   function senderAliases(conversation: Conversation) {
-    const id = externalKey(conversation);
-    const handle = handleKey(conversation);
-    const ambiguous =
-      handle &&
-      [...(handleOwners.get(handle)?.values() ?? [])].some(
-        (owners) => owners.size > 1,
-      );
-    const keys = [id, !ambiguous && handle].filter(
+    const keys = [externalKey(conversation), handleKey(conversation)].filter(
       (key): key is string => !!key,
     );
     return keys.length
@@ -106,9 +84,27 @@ export function groupConversations(
       if (root !== other) aliases.set(other, root);
     }
   }
+  // Validate the ENTIRE alias component, including rename chains: a username
+  // may join scoped IDs across accounts, never two IDs within the same account.
+  const owners = new Map<string, Map<string, string>>();
+  const ambiguous = new Set<string>();
+  for (const conversation of conversations) {
+    const id = externalKey(conversation);
+    if (!id) continue;
+    const root = resolve(id);
+    const accounts = owners.get(root) ?? new Map<string, string>();
+    const previous = accounts.get(conversation.account.id);
+    if (previous && previous !== id) ambiguous.add(root);
+    accounts.set(conversation.account.id, id);
+    owners.set(root, accounts);
+  }
   const groups = new Map<string, SenderGroup>();
   for (const conversation of conversations) {
-    const key = resolve(senderAliases(conversation)[0]);
+    const root = resolve(senderAliases(conversation)[0]);
+    const key = ambiguous.has(root)
+      ? (externalKey(conversation) ??
+        JSON.stringify(["conversation", conversation.id]))
+      : root;
     let group = groups.get(key);
     if (!group) {
       group = {

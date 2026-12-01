@@ -241,4 +241,40 @@ describe("groupConversations", () => {
       ]),
     ).toHaveLength(2);
   });
+
+  it.each([false, true])(
+    "rejects conflicting IDs across a rename chain (reverse: %s)",
+    (reverse) => {
+      const dani = {
+        id: "dani",
+        handle: "dani",
+        platform: "instagram" as const,
+      };
+      const conversations = [
+        thread("maya-old", { participant_external_id: "maya-fan" }),
+        thread("maya-new", {
+          participant_external_id: "maya-fan",
+          participant_handle: "brightlamp.new",
+        }),
+        thread("dani-old", {
+          account: dani,
+          participant_external_id: "dani-fan",
+        }),
+        thread("dani-new", {
+          account: dani,
+          participant_external_id: "different-dani-fan",
+          participant_handle: "brightlamp.new",
+        }),
+      ];
+      const groups = groupConversations(
+        reverse ? conversations.toReversed() : conversations,
+      );
+      expect(groups).toHaveLength(3);
+      expect(
+        groups.find((group) =>
+          group.conversations.some((c) => c.id === "maya-old"),
+        )?.conversations,
+      ).toHaveLength(2);
+    },
+  );
 });
