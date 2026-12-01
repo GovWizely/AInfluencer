@@ -5,20 +5,50 @@ import { triageConversation } from "../../lib/inbox/triage.mjs";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
+const claudeConcurrency = 8;
 
 function must({ data, error }, what) {
   if (error) throw new Error(`${what}: ${error.message}`);
   return data;
 }
 
+async function sortWithClaude(admin, threadIds, triage, onProgress) {
+  const total = threadIds.length;
+  if (total === 0) return;
+
+  let next = 0;
+  let completed = 0;
+  let failed = false;
+  onProgress?.(completed, total);
+  await Promise.all(
+    Array.from({ length: Math.min(claudeConcurrency, total) }, async () => {
+      try {
+        while (!failed && next < total) {
+          await triageConversation(admin, threadIds[next++], triage);
+          onProgress?.(++completed, total);
+        }
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }),
+  );
+}
+
+/**
+ * @param {{ apiKey?: string, model?: string }} [triage]
+ * @param {(completed: number, total: number) => void} [onSortProgress]
+ */
 export async function seedDemo(
   admin,
   ownerId,
   fixture,
   now = Date.now(),
   triage,
+  onSortProgress,
 ) {
   const summary = { accounts: 0, posts: 0, conversations: 0, messages: 0 };
+  const claudeThreadIds = [];
 
   for (const account of fixture.accounts) {
     const [row] = must(
@@ -105,10 +135,12 @@ export async function seedDemo(
         `messages for ${conversation.key}`,
       );
       summary.messages += conversation.messages.length;
-      await triageConversation(admin, thread.id, triage);
+      if (triage?.apiKey) claudeThreadIds.push(thread.id);
+      else await triageConversation(admin, thread.id, triage);
     }
   }
 
+  await sortWithClaude(admin, claudeThreadIds, triage, onSortProgress);
   return summary;
 }
 
