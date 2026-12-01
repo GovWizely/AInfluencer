@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+
+import { groupConversations, type Conversation } from "./senders";
+
+function thread(id: string, changes: Partial<Conversation> = {}): Conversation {
+  return {
+    id,
+    kind: "dm",
+    participant_handle: "brightlamp.studio",
+    participant_name: "BrightLamp",
+    participant_external_id: null,
+    last_message_at: "2026-11-30T12:00:00Z",
+    last_inbound_at: "2026-11-30T12:00:00Z",
+    last_message_preview: "Could you send your rates?",
+    read_at: "2026-11-30T13:00:00Z",
+    category: "sales_lead",
+    account: { id: "maya", handle: "maya", platform: "instagram" },
+    ...changes,
+  };
+}
+
+describe("groupConversations", () => {
+  it("shows BrightLamp once across accounts, kinds, and categories without losing threads", () => {
+    const lead = thread("lead");
+    const anotherSender = thread("other", { participant_handle: "another" });
+    const recent = thread("follow-up", {
+      kind: "comment",
+      category: "follow_up",
+      participant_handle: "@BrightLamp.Studio",
+      account: { id: "dani", handle: "dani", platform: "instagram" },
+      last_message_at: "2026-11-30T16:00:00Z",
+      read_at: null,
+    });
+    const spam = thread("spam", { category: "spam" });
+    const groups = groupConversations([lead, anotherSender, recent, spam]);
+
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toMatchObject({
+      category: "sales_lead",
+      latest: recent,
+      unreadCount: 1,
+      conversations: [recent, lead, spam],
+    });
+    expect(groups[1].conversations).toEqual([anotherSender]);
+    expect(lead.category).toBe("sales_lead");
+    expect(spam.category).toBe("spam");
+  });
+
+  it("keeps matching display names with different usernames or platforms separate", () => {
+    expect(
+      groupConversations([
+        thread("instagram"),
+        thread("different-handle", { participant_handle: "brightlamp.other" }),
+        thread("tiktok", {
+          account: { id: "tiktok", handle: "maya", platform: "tiktok" },
+        }),
+      ]),
+    ).toHaveLength(3);
+  });
+
+  it("uses YouTube channel IDs rather than non-unique display names", () => {
+    const youtube = {
+      id: "youtube",
+      handle: "maya",
+      platform: "youtube" as const,
+    };
+    const groups = groupConversations([
+      thread("one", { account: youtube, participant_external_id: "channel-1" }),
+      thread("two", { account: youtube, participant_external_id: "channel-2" }),
+      thread("renamed", {
+        account: { ...youtube, id: "another-account" },
+        participant_external_id: "channel-1",
+        participant_handle: "new name",
+      }),
+    ]);
+    expect(groups.map((group) => group.conversations.map((c) => c.id))).toEqual(
+      [["one", "renamed"], ["two"]],
+    );
+  });
+
+  it("does not conflate Facebook Page-scoped sender IDs or unidentified people", () => {
+    const facebook = {
+      id: "page-1",
+      handle: "maya",
+      platform: "facebook" as const,
+    };
+    const groups = groupConversations([
+      thread("page-one", {
+        account: facebook,
+        participant_external_id: "sender",
+      }),
+      thread("page-two", {
+        account: { ...facebook, id: "page-2" },
+        participant_external_id: "sender",
+      }),
+      thread("unknown-one", { account: facebook }),
+      thread("unknown-two", { account: facebook }),
+      thread("placeholder-one", { participant_handle: "Instagram user" }),
+      thread("placeholder-two", { participant_handle: "Instagram user" }),
+    ]);
+    expect(groups).toHaveLength(6);
+  });
+
+  it("handles no conversations and null timestamps without marking a group unread", () => {
+    expect(groupConversations([])).toEqual([]);
+    const old = thread("no-date", {
+      last_message_at: null,
+      last_inbound_at: null,
+    });
+    const recent = thread("recent");
+    const [group] = groupConversations([old, recent]);
+    expect(group.latest).toBe(recent);
+    expect(group.unreadCount).toBe(0);
+    expect(group.conversations).toEqual([recent, old]);
+  });
+});

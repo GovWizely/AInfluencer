@@ -8,13 +8,7 @@ import {
   categoryLabels,
   categorySchema,
 } from "@/lib/inbox/categories.mjs";
-import {
-  avatarInitial,
-  formatFollowers,
-  formatRelativeTime,
-  isUnread,
-  platformLabels,
-} from "@/lib/inbox/format";
+import { formatFollowers, platformLabels } from "@/lib/inbox/format";
 import {
   listAccounts,
   listConversations,
@@ -22,12 +16,14 @@ import {
   platforms,
 } from "@/lib/inbox/queries";
 import { accountFilterSchema } from "@/lib/inbox/schemas";
+import { groupConversations } from "@/lib/inbox/senders";
 import { instagramConfig } from "@/lib/instagram/config";
 import { isDemoAccount } from "@/lib/instagram/replies";
 import { youtubeConfig } from "@/lib/youtube/config";
 
 import { FacebookOnboarding } from "./_components/facebook-onboarding";
 import { InstagramOnboarding } from "./_components/instagram-onboarding";
+import { SenderList } from "./_components/sender-list";
 import { YouTubeOnboarding } from "./_components/youtube-onboarding";
 import { refreshInstagramComments } from "./connect";
 import { refreshFacebookComments } from "./facebook-connect";
@@ -158,15 +154,16 @@ async function Inbox({
     const query = params.toString();
     return query ? `/inbox?${query}` : "/inbox";
   }
+  const senders = groupConversations(conversations);
   const spam = categoryFilter
     ? []
-    : conversations.filter((c) => c.category === "spam");
+    : senders.filter((c) => c.category === "spam");
   const leads = categoryFilter
     ? []
-    : conversations.filter((c) => c.category === "sales_lead");
+    : senders.filter((c) => c.category === "sales_lead");
   const main = categoryFilter
-    ? conversations
-    : conversations.filter(
+    ? senders
+    : senders.filter(
         (c) => c.category !== "spam" && c.category !== "sales_lead",
       );
 
@@ -275,11 +272,11 @@ async function Inbox({
           <h2 id="sales-leads" className="text-sm font-semibold">
             Sales leads
           </h2>
-          <ConversationList conversations={leads} showAccount={!selected} />
+          <SenderList senders={leads} showAccount={!selected} />
         </section>
       ) : null}
       {main.length > 0 ? (
-        <ConversationList conversations={main} showAccount={!selected} />
+        <SenderList senders={main} showAccount={!selected} />
       ) : null}
       {spam.length > 0 ? (
         <details key={`${platformFilter}:${selected?.id}`}>
@@ -287,86 +284,11 @@ async function Inbox({
             Spam ({spam.length})
           </summary>
           <div className="mt-2">
-            <ConversationList conversations={spam} showAccount={!selected} />
+            <SenderList senders={spam} showAccount={!selected} />
           </div>
         </details>
       ) : null}
     </div>
-  );
-}
-
-function ConversationList({
-  conversations,
-  showAccount,
-}: {
-  conversations: Awaited<ReturnType<typeof listConversations>>;
-  showAccount: boolean;
-}) {
-  return (
-    <ul className="divide-y divide-neutral-200 rounded-md border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
-      {conversations.map((c) => {
-        const unread = isUnread(c);
-        const name = c.participant_name || `@${c.participant_handle}`;
-        return (
-          <li key={c.id}>
-            <Link
-              href={`/inbox/${c.id}`}
-              className="flex items-start gap-3 px-4 py-3 hover:bg-neutral-50 dark:hover:bg-neutral-900"
-            >
-              <span
-                aria-hidden
-                className="mt-1 flex size-9 shrink-0 items-center justify-center rounded-full bg-neutral-200 text-sm font-medium uppercase dark:bg-neutral-800"
-              >
-                {avatarInitial(name)}
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="flex items-baseline justify-between gap-2">
-                  <span className={`truncate ${unread ? "font-semibold" : ""}`}>
-                    {name}{" "}
-                    {c.account.platform !== "youtube" &&
-                    c.account.platform !== "facebook" ? (
-                      <span className="font-normal text-neutral-500">
-                        @{c.participant_handle}
-                      </span>
-                    ) : null}
-                  </span>
-                  {c.last_message_at ? (
-                    <time
-                      dateTime={c.last_message_at}
-                      className="shrink-0 text-xs text-neutral-500"
-                    >
-                      {formatRelativeTime(c.last_message_at)}
-                    </time>
-                  ) : null}
-                </span>
-                <span className="flex items-center gap-2">
-                  <span
-                    className={`truncate text-sm ${unread ? "text-neutral-900 dark:text-neutral-100" : "text-neutral-500"}`}
-                  >
-                    {c.last_message_preview}
-                  </span>
-                  {unread ? (
-                    <span className="ml-auto size-2 shrink-0 rounded-full bg-blue-600">
-                      <span className="sr-only">Unread</span>
-                    </span>
-                  ) : null}
-                </span>
-                <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
-                  <span className="rounded-full bg-neutral-100 px-2 py-0.5 dark:bg-neutral-800">
-                    {c.category ? categoryLabels[c.category] : "Unsorted"}
-                  </span>
-                  <span>
-                    {platformLabels[c.account.platform]}
-                    {c.kind === "comment" ? " comment" : " message"}
-                  </span>
-                  {showAccount ? <span>to @{c.account.handle}</span> : null}
-                </span>
-              </span>
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 

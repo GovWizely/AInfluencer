@@ -21,6 +21,7 @@ type Account = { id: string; external_id: string };
 type CommentRow = Omit<TablesInsert<"messages">, "conversation_id">;
 type Thread = {
   external_id: string;
+  participant_external_id?: string;
   participant_handle: string;
   participant_name: string;
   comments: CommentRow[];
@@ -77,6 +78,7 @@ async function storeThreads(
     .upsert(
       threads.map((thread) => ({
         external_id: thread.external_id,
+        participant_external_id: thread.participant_external_id ?? null,
         participant_handle: thread.participant_handle,
         participant_name: thread.participant_name,
         account_id: accountId,
@@ -125,6 +127,7 @@ export async function importYouTubeComments(
         top.snippet.authorDisplayName?.trim() || "YouTube viewer";
       return {
         external_id: top.id,
+        participant_external_id: top.snippet.authorChannelId?.value,
         participant_handle: displayName.replace(/^@/, ""),
         participant_name: displayName,
         comments: [top, ...(replies?.comments ?? [])].map((comment) =>
@@ -196,6 +199,7 @@ export async function seedYouTubeSample(ownerId: string, handle: string) {
     data.id,
     sampleThreads.map(({ author, name, text }, index) => ({
       external_id: `sample-comment-${index}`,
+      participant_external_id: `demo:youtube:${author}`,
       participant_handle: author,
       participant_name: name,
       comments: [
