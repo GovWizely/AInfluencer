@@ -57,6 +57,12 @@ function senderKey(
   return JSON.stringify(["conversation", conversation.id]);
 }
 
+function messageTime(conversation: Conversation) {
+  return conversation.last_message_at
+    ? Date.parse(conversation.last_message_at)
+    : -Infinity;
+}
+
 /** Input is in inbox priority order; a sender stays in their highest bucket. */
 export function groupConversations(
   conversations: Conversation[],
@@ -91,16 +97,13 @@ export function groupConversations(
     if (
       (latestIsSpam && !nextIsSpam) ||
       (latestIsSpam === nextIsSpam &&
-        (conversation.last_message_at ?? "") >
-          (group.latest.last_message_at ?? ""))
+        messageTime(conversation) > messageTime(group.latest))
     ) {
       group.latest = conversation;
     }
   }
   for (const group of groups.values()) {
-    group.conversations.sort((a, b) =>
-      (b.last_message_at ?? "").localeCompare(a.last_message_at ?? ""),
-    );
+    group.conversations.sort((a, b) => messageTime(b) - messageTime(a));
   }
   return [...groups.values()];
 }

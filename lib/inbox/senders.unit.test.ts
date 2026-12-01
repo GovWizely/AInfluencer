@@ -149,4 +149,17 @@ describe("groupConversations", () => {
     const [spamOnly] = groupConversations([spam]);
     expect(spamOnly.latest).toBe(spam);
   });
+
+  it("compares instants rather than timestamp text for preview and child ordering", () => {
+    const whole = thread("whole", { last_message_at: "2026-11-30T12:00:00Z" });
+    const fractional = thread("fractional", {
+      last_message_at: "2026-11-30T12:00:00.500Z",
+    });
+    const earlierWithOffset = thread("offset", {
+      last_message_at: "2026-11-30T14:00:00+03:00",
+    });
+    const [group] = groupConversations([whole, earlierWithOffset, fractional]);
+    expect(group.latest).toBe(fractional);
+    expect(group.conversations).toEqual([fractional, whole, earlierWithOffset]);
+  });
 });
